@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -15,6 +17,8 @@ import { toast } from "sonner";
 
 export const CartDrawer = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const { 
     items, 
     isLoading, 
@@ -28,16 +32,32 @@ export const CartDrawer = () => {
   const totalPrice = items.reduce((sum, item) => sum + (parseFloat(item.price.amount) * item.quantity), 0);
 
   const handleCheckout = async () => {
+    // Check authentication FIRST
+    if (!user) {
+      setIsOpen(false);
+      navigate('/auth', { state: { from: { pathname: '/checkout' } } });
+      toast.info('Please sign in to complete your purchase', {
+        description: 'Create an account to track your orders and receive eSIM activation codes'
+      });
+      return;
+    }
+    
+    // Proceed with checkout if authenticated
     try {
       await createCheckout();
       const url = useCartStore.getState().checkoutUrl;
       if (url) {
-        window.open(url, '_blank');
+        // Add customer email to Shopify checkout URL
+        const checkoutUrl = new URL(url);
+        checkoutUrl.searchParams.set('checkout[email]', user.email || '');
+        window.open(checkoutUrl.toString(), '_blank');
         setIsOpen(false);
       }
     } catch (error) {
       console.error('Checkout failed:', error);
-      toast.error('Failed to create checkout. Please try again.');
+      toast.error('Checkout failed', {
+        description: 'Please try again or contact support'
+      });
     }
   };
 

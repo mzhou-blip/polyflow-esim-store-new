@@ -17,11 +17,26 @@ export interface CartItem {
   }>;
 }
 
+// Extend CartItem for database storage
+interface CartItemDB {
+  id?: string;
+  user_id: string;
+  shopify_product_id: string;
+  shopify_variant_id: string;
+  product_title: string;
+  variant_title: string | null;
+  price_amount: number;
+  price_currency: string;
+  quantity: number;
+  product_data: any;
+}
+
 interface CartStore {
   items: CartItem[];
   cartId: string | null;
   checkoutUrl: string | null;
   isLoading: boolean;
+  userId: string | null;
   
   addItem: (item: CartItem) => void;
   updateQuantity: (variantId: string, quantity: number) => void;
@@ -30,6 +45,10 @@ interface CartStore {
   setCartId: (cartId: string) => void;
   setCheckoutUrl: (url: string) => void;
   setLoading: (loading: boolean) => void;
+  setUserId: (userId: string | null) => void;
+  syncCartToDatabase: (userId: string) => Promise<void>;
+  loadCartFromDatabase: (userId: string) => Promise<void>;
+  mergeAnonymousCart: (userId: string) => Promise<void>;
   createCheckout: () => Promise<void>;
 }
 
@@ -62,6 +81,7 @@ export const useCartStore = create<CartStore>()(
       cartId: null,
       checkoutUrl: null,
       isLoading: false,
+      userId: null,
 
       addItem: (item) => {
         const { items } = get();
@@ -106,6 +126,76 @@ export const useCartStore = create<CartStore>()(
       setCartId: (cartId) => set({ cartId }),
       setCheckoutUrl: (checkoutUrl) => set({ checkoutUrl }),
       setLoading: (isLoading) => set({ isLoading }),
+      setUserId: (userId) => set({ userId }),
+
+      syncCartToDatabase: async (userId: string) => {
+        if (!userId) return;
+        const { items } = get();
+        
+        // Dynamically import supabase to avoid circular dependencies
+        const { supabase } = await import('@/integrations/supabase/client');
+        
+        for (const item of items) {
+          const cartItemData: any = {
+            user_id: userId,
+            shopify_product_id: item.product.node.id,
+            shopify_variant_id: item.variantId,
+            product_title: item.product.node.title,
+            variant_title: item.variantTitle,
+            price_amount: parseFloat(item.price.amount),
+            price_currency: item.price.currencyCode,
+            quantity: item.quantity,
+            product_data: item.product
+          };
+          
+          await supabase.from('cart_items').upsert(cartItemData, {
+            onConflict: 'user_id,shopify_variant_id'
+          });
+        }
+      },
+
+      loadCartFromDatabase: async (userId: string) => {
+        if (!userId) return;
+        
+        const { supabase } = await import('@/integrations/supabase/client');
+        
+        const { data, error } = await supabase
+          .from('cart_items')
+          .select('*')
+          .eq('user_id', userId);
+        
+        if (error) {
+          console.error('Error loading cart:', error);
+          return;
+        }
+        
+        if (data && data.length > 0) {
+          const dbItems: CartItem[] = data.map((item: any) => ({
+            product: item.product_data,
+            variantId: item.shopify_variant_id,
+            variantTitle: item.variant_title || '',
+            price: {
+              amount: item.price_amount.toString(),
+              currencyCode: item.price_currency
+            },
+            quantity: item.quantity,
+            selectedOptions: []
+          }));
+          
+          set({ items: dbItems, userId });
+        }
+      },
+
+      mergeAnonymousCart: async (userId: string) => {
+        const { items } = get();
+        if (items.length === 0) return;
+        
+        // Sync local cart to DB
+        await get().syncCartToDatabase(userId);
+        
+        // Load merged cart from DB
+        await get().loadCartFromDatabase(userId);
+      },
 
       createCheckout: async () => {
         const { items, setLoading, setCheckoutUrl } = get();
