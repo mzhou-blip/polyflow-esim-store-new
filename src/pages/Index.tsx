@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CartDrawer } from "@/components/CartDrawer";
 import { ProductCard } from "@/components/ProductCard";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { storefrontApiRequest, PRODUCTS_QUERY, type ShopifyProduct } from "@/lib/shopify";
 import { useAuth } from "@/hooks/useAuth";
-import { Globe, Zap, Shield, Smartphone, Loader2, User } from "lucide-react";
+import { Globe, Loader2, User, Search } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +17,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import roamLogo from "@/assets/roam-logo.png";
+import heroImage from "@/assets/hero-image.png";
 
 const Index = () => {
   const [products, setProducts] = useState<ShopifyProduct[]>([]);
@@ -39,17 +43,13 @@ const Index = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-lg border-b">
+      <header className="sticky top-0 z-50 bg-white border-b border-gray-200">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-gradient-primary rounded-full flex items-center justify-center">
-              <Globe className="w-6 h-6 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold bg-gradient-primary bg-clip-text text-transparent">
-              eSIM Quest
-            </h1>
+          <div className="flex items-center gap-3">
+            <img src={roamLogo} alt="Roam" className="h-8 w-auto" />
+            <span className="text-xl font-semibold text-foreground">Roam</span>
           </div>
           
           <div className="flex items-center gap-4">
@@ -58,13 +58,13 @@ const Index = () => {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-10 w-10 rounded-full">
                     <Avatar>
-                      <AvatarFallback className="bg-gradient-primary text-white">
+                      <AvatarFallback className="bg-primary text-white">
                         <User className="h-5 w-5" />
                       </AvatarFallback>
                     </Avatar>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end">
+                <DropdownMenuContent className="w-56 bg-white z-50" align="end">
                   <DropdownMenuLabel>
                     <div className="flex flex-col space-y-1">
                       <p className="text-sm font-medium">My Account</p>
@@ -95,101 +95,117 @@ const Index = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="container mx-auto px-4 py-16 md:py-24 text-center">
-        <div className="max-w-4xl mx-auto">
-          <h2 className="text-5xl md:text-6xl font-bold mb-6 bg-gradient-primary bg-clip-text text-transparent leading-tight">
-            Stay Connected Anywhere 🌍
-          </h2>
-          <p className="text-xl md:text-2xl text-muted-foreground mb-8">
-            Get instant eSIM data plans for global travel. No physical SIM card needed!
-          </p>
-          <Button 
-            size="lg" 
-            className="bg-gradient-primary hover:opacity-90 text-lg px-8 py-6 rounded-full font-bold"
-            onClick={() => {
-              document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          >
-            Shop eSIMs
-          </Button>
-        </div>
-      </section>
+      <section className="bg-gradient-hero py-16 md:py-24">
+        <div className="container mx-auto px-4">
+          <div className="grid md:grid-cols-2 gap-12 items-center max-w-6xl mx-auto">
+            {/* Left Column - Content */}
+            <div className="space-y-6">
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground leading-tight">
+                Stay Connected on the Go with Roam eSIM
+              </h1>
+              <p className="text-lg md:text-xl text-muted-foreground">
+                Access affordable data across 180+ countries with eSIM technology
+              </p>
+              <div className="relative max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                <Input
+                  type="text"
+                  placeholder="Where are you traveling?"
+                  className="pl-10 h-12 text-base border-border bg-white"
+                />
+              </div>
+            </div>
 
-      {/* Benefits Section */}
-      <section className="container mx-auto px-4 py-16">
-        <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-          <div className="text-center p-6 rounded-2xl bg-card border-2 hover:border-primary/50 transition-all">
-            <div className="w-16 h-16 bg-gradient-accent rounded-full flex items-center justify-center mx-auto mb-4">
-              <Zap className="w-8 h-8 text-white" />
+            {/* Right Column - Image */}
+            <div className="relative">
+              <img
+                src={heroImage}
+                alt="Woman traveling with phone"
+                className="w-full h-auto rounded-2xl shadow-lg"
+              />
             </div>
-            <h3 className="text-xl font-bold mb-2">Instant Activation</h3>
-            <p className="text-muted-foreground">
-              Activate your eSIM in minutes, right from your phone
-            </p>
-          </div>
-          
-          <div className="text-center p-6 rounded-2xl bg-card border-2 hover:border-secondary/50 transition-all">
-            <div className="w-16 h-16 bg-gradient-primary rounded-full flex items-center justify-center mx-auto mb-4">
-              <Shield className="w-8 h-8 text-white" />
-            </div>
-            <h3 className="text-xl font-bold mb-2">Secure & Reliable</h3>
-            <p className="text-muted-foreground">
-              Enterprise-grade security with global carrier networks
-            </p>
-          </div>
-          
-          <div className="text-center p-6 rounded-2xl bg-card border-2 hover:border-accent/50 transition-all">
-            <div className="w-16 h-16 bg-secondary rounded-full flex items-center justify-center mx-auto mb-4">
-              <Smartphone className="w-8 h-8 text-white" />
-            </div>
-            <h3 className="text-xl font-bold mb-2">No Physical SIM</h3>
-            <p className="text-muted-foreground">
-              Digital only - no need to swap SIM cards ever again
-            </p>
           </div>
         </div>
       </section>
 
       {/* Products Section */}
       <section id="products" className="container mx-auto px-4 py-16">
-        <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4 bg-gradient-primary bg-clip-text text-transparent">
-            Available eSIM Plans
+        <div className="max-w-6xl mx-auto">
+          <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-8">
+            Choose your travel destination
           </h2>
-          <p className="text-xl text-muted-foreground">
-            Choose from our global data plans
-          </p>
-        </div>
 
-        {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-12 h-12 animate-spin text-primary" />
-          </div>
-        ) : products.length === 0 ? (
-          <div className="text-center py-20 max-w-2xl mx-auto">
-            <Globe className="w-20 h-20 text-muted-foreground mx-auto mb-6" />
-            <h3 className="text-2xl font-bold mb-4">No products found</h3>
-            <p className="text-lg text-muted-foreground mb-6">
-              We're setting up our eSIM plans. Check back soon!
-            </p>
-            <p className="text-muted-foreground">
-              Want to add a product? Just tell me what eSIM plan you'd like to create 
-              (e.g., "Create a USA 5GB 30-day plan for $25")
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
-            {products.map((product) => (
-              <ProductCard key={product.node.id} product={product} />
-            ))}
-          </div>
-        )}
+          {loading ? (
+            <div className="flex justify-center py-20">
+              <Loader2 className="w-12 h-12 animate-spin text-primary" />
+            </div>
+          ) : products.length === 0 ? (
+            <div className="text-center py-20 max-w-2xl mx-auto">
+              <Globe className="w-20 h-20 text-muted-foreground mx-auto mb-6" />
+              <h3 className="text-2xl font-bold mb-4">No products found</h3>
+              <p className="text-lg text-muted-foreground mb-6">
+                We're setting up our eSIM plans. Check back soon!
+              </p>
+              <p className="text-muted-foreground">
+                Want to add a product? Just tell me what eSIM plan you'd like to create 
+                (e.g., "Create a USA 5GB 30-day plan for $25")
+              </p>
+            </div>
+          ) : (
+            <Tabs defaultValue="popular" className="w-full">
+              <TabsList className="mb-8 bg-muted">
+                <TabsTrigger value="popular">Most popular</TabsTrigger>
+                <TabsTrigger value="multi">Multi-region</TabsTrigger>
+                <TabsTrigger value="single">Single-region</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="popular" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {products.map((product) => (
+                    <ProductCard key={product.node.id} product={product} />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="multi" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {products.map((product) => (
+                    <ProductCard key={product.node.id} product={product} />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="single" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {products.map((product) => (
+                    <ProductCard key={product.node.id} product={product} />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+            </Tabs>
+          )}
+        </div>
       </section>
 
       {/* Footer */}
       <footer className="border-t mt-20">
         <div className="container mx-auto px-4 py-8 text-center text-muted-foreground">
-          <p>© 2024 eSIM Quest. Stay connected anywhere in the world.</p>
+          <p>© 2024 Roam. Stay connected anywhere in the world.</p>
         </div>
       </footer>
     </div>

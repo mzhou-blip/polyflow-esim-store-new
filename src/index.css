@@ -8,39 +8,38 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 250 100% 98%;
-    --foreground: 240 10% 10%;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
 
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 10%;
+    --card-foreground: 0 0% 0%;
+    --card-accent: 267 45% 95%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 10%;
+    --popover-foreground: 0 0% 0%;
 
-    --primary: 262 83% 58%;
+    --primary: 267 58% 60%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 340 82% 62%;
+    --secondary: 210 100% 50%;
     --secondary-foreground: 0 0% 100%;
 
-    --muted: 250 60% 95%;
-    --muted-foreground: 240 5% 45%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 40%;
 
-    --accent: 200 98% 55%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 267 45% 95%;
+    --accent-foreground: 0 0% 0%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 250 30% 90%;
-    --input: 250 30% 90%;
-    --ring: 262 83% 58%;
+    --border: 0 0% 90%;
+    --input: 0 0% 90%;
+    --ring: 267 58% 60%;
 
-    --radius: 1rem;
+    --radius: 0.75rem;
     
-    --gradient-primary: linear-gradient(135deg, hsl(262 83% 58%), hsl(340 82% 62%));
-    --gradient-accent: linear-gradient(135deg, hsl(200 98% 55%), hsl(262 83% 58%));
-    --gradient-hero: linear-gradient(180deg, hsl(250 100% 98%), hsl(262 20% 95%));
+    --gradient-hero: linear-gradient(135deg, hsl(240 100% 98%), hsl(267 100% 98%));
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
@@ -58,20 +57,21 @@ All colors MUST be HSL.
 
     --card: 240 8% 12%;
     --card-foreground: 0 0% 98%;
+    --card-accent: 267 30% 20%;
 
     --popover: 240 8% 12%;
     --popover-foreground: 0 0% 98%;
 
-    --primary: 262 83% 58%;
+    --primary: 267 58% 60%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 340 82% 62%;
+    --secondary: 210 100% 50%;
     --secondary-foreground: 0 0% 100%;
 
     --muted: 240 8% 16%;
     --muted-foreground: 240 5% 65%;
 
-    --accent: 200 98% 55%;
+    --accent: 267 30% 20%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84% 60%;
@@ -79,11 +79,9 @@ All colors MUST be HSL.
 
     --border: 240 8% 20%;
     --input: 240 8% 20%;
-    --ring: 262 83% 58%;
+    --ring: 267 58% 60%;
     
-    --gradient-primary: linear-gradient(135deg, hsl(262 83% 58%), hsl(340 82% 62%));
-    --gradient-accent: linear-gradient(135deg, hsl(200 98% 55%), hsl(262 83% 58%));
-    --gradient-hero: linear-gradient(180deg, hsl(240 10% 8%), hsl(240 8% 12%));
+    --gradient-hero: linear-gradient(135deg, hsl(240 10% 8%), hsl(267 20% 12%));
     
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
