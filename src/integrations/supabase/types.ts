@@ -14,16 +14,189 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      cart_items: {
+        Row: {
+          created_at: string | null
+          id: string
+          price_amount: number
+          price_currency: string | null
+          product_data: Json
+          product_title: string
+          quantity: number | null
+          shopify_product_id: string
+          shopify_variant_id: string
+          updated_at: string | null
+          user_id: string
+          variant_title: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          price_amount: number
+          price_currency?: string | null
+          product_data: Json
+          product_title: string
+          quantity?: number | null
+          shopify_product_id: string
+          shopify_variant_id: string
+          updated_at?: string | null
+          user_id: string
+          variant_title?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          price_amount?: number
+          price_currency?: string | null
+          product_data?: Json
+          product_title?: string
+          quantity?: number | null
+          shopify_product_id?: string
+          shopify_variant_id?: string
+          updated_at?: string | null
+          user_id?: string
+          variant_title?: string | null
+        }
+        Relationships: []
+      }
+      orders: {
+        Row: {
+          completed_at: string | null
+          created_at: string | null
+          currency: string | null
+          customer_email: string
+          customer_name: string | null
+          esim_activation_codes: Json | null
+          esim_qr_codes: Json | null
+          fulfillment_status: string | null
+          id: string
+          items: Json
+          shopify_checkout_id: string | null
+          shopify_order_id: string | null
+          shopify_order_number: string | null
+          status: Database["public"]["Enums"]["order_status"] | null
+          total_amount: number
+          tracking_number: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string | null
+          currency?: string | null
+          customer_email: string
+          customer_name?: string | null
+          esim_activation_codes?: Json | null
+          esim_qr_codes?: Json | null
+          fulfillment_status?: string | null
+          id?: string
+          items: Json
+          shopify_checkout_id?: string | null
+          shopify_order_id?: string | null
+          shopify_order_number?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          total_amount: number
+          tracking_number?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string | null
+          currency?: string | null
+          customer_email?: string
+          customer_name?: string | null
+          esim_activation_codes?: Json | null
+          esim_qr_codes?: Json | null
+          fulfillment_status?: string | null
+          id?: string
+          items?: Json
+          shopify_checkout_id?: string | null
+          shopify_order_id?: string | null
+          shopify_order_number?: string | null
+          status?: Database["public"]["Enums"]["order_status"] | null
+          total_amount?: number
+          tracking_number?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string | null
+          email: string
+          full_name: string | null
+          id: string
+          phone: string | null
+          product_updates_enabled: boolean | null
+          promo_emails_enabled: boolean | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          email: string
+          full_name?: string | null
+          id: string
+          phone?: string | null
+          product_updates_enabled?: boolean | null
+          promo_emails_enabled?: boolean | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          email?: string
+          full_name?: string | null
+          id?: string
+          phone?: string | null
+          product_updates_enabled?: boolean | null
+          promo_emails_enabled?: boolean | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
+      order_status:
+        | "pending"
+        | "processing"
+        | "completed"
+        | "failed"
+        | "refunded"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +323,15 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+      order_status: [
+        "pending",
+        "processing",
+        "completed",
+        "failed",
+        "refunded",
+      ],
+    },
   },
 } as const
