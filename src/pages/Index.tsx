@@ -95,33 +95,43 @@ const Index = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="bg-gradient-hero py-16 md:py-24">
-        <div className="container mx-auto px-4">
-          <div className="grid md:grid-cols-2 gap-12 items-center max-w-6xl mx-auto">
-            {/* Left Column - Content */}
-            <div className="space-y-6">
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-foreground leading-tight">
-                Stay Connected on the Go with Roam eSIM
-              </h1>
-              <p className="text-lg md:text-xl text-muted-foreground">
-                Access affordable data across 180+ countries with eSIM technology
-              </p>
-              <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Where are you traveling?"
-                  className="pl-10 h-12 text-base border-border bg-white"
-                />
+      <section className="relative min-h-[600px] md:min-h-[700px] lg:min-h-[800px] overflow-hidden">
+        {/* Background Image */}
+        <div 
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: `url(${heroImage})` }}
+        />
+        
+        {/* Gradient Overlay (left side only) */}
+        <div 
+          className="absolute inset-0"
+          style={{
+            background: 'linear-gradient(to right, rgba(245,243,255,0.98) 0%, rgba(245,243,255,0.95) 35%, rgba(245,243,255,0.7) 50%, transparent 70%)'
+          }}
+        />
+        
+        {/* Content Overlay */}
+        <div className="relative container mx-auto px-4 py-16 md:py-24 lg:py-32 flex items-center min-h-[600px] md:min-h-[700px] lg:min-h-[800px]">
+          <div className="max-w-xl lg:max-w-2xl">
+            {/* Headline */}
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-foreground leading-[1.1] mb-6">
+              Stay Connected on the Go with Roam eSIM
+            </h1>
+            
+            {/* Subtitle */}
+            <p className="text-base md:text-lg text-foreground/80 mb-8 max-w-lg leading-relaxed">
+              Travel the world with eSIM by your side. The only eSIM that offers in-app activation, free global data and no roaming charges no matter where you are.
+            </p>
+            
+            {/* Search Input */}
+            <div className="relative max-w-md">
+              <div className="absolute left-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-primary flex items-center justify-center">
+                <Search className="h-5 w-5 text-white" />
               </div>
-            </div>
-
-            {/* Right Column - Image */}
-            <div className="relative">
-              <img
-                src={heroImage}
-                alt="Woman traveling with phone"
-                className="w-full h-auto rounded-2xl shadow-lg"
+              <Input
+                type="text"
+                placeholder="Where are you traveling?"
+                className="pl-16 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
               />
             </div>
           </div>
