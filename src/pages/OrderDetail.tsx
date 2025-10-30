@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { Loader2, ArrowLeft, Copy, Download, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { format } from 'date-fns';
 
 interface OrderData {
@@ -69,6 +70,40 @@ const OrderDetail = () => {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success('Copied to clipboard!');
+  };
+
+  const getErrorDetails = (order: OrderData) => {
+    if (!order.last_fulfillment_error) return null;
+    
+    const error = order.last_fulfillment_error;
+    
+    // Check if error is about missing product mapping
+    if (error.includes('not configured') || error.includes('not mapped')) {
+      return {
+        title: 'Product Not Configured',
+        message: error,
+        action: 'The product needs to be synced with Roam. Please contact support.',
+        showRefresh: false
+      };
+    }
+    
+    // Check if error is about Roam API
+    if (error.includes('Roam API') || error.includes('API error')) {
+      return {
+        title: 'Service Connection Error',
+        message: error,
+        action: 'There was an issue connecting to our service. Please try again later or contact support.',
+        showRefresh: true
+      };
+    }
+    
+    // Generic error
+    return {
+      title: 'Order Processing Failed',
+      message: error,
+      action: 'Please contact support at support@esimquest.com for assistance.',
+      showRefresh: false
+    };
   };
 
   const refreshOrder = async () => {
@@ -212,22 +247,45 @@ const OrderDetail = () => {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <AlertCircle className="h-5 w-5 text-destructive" />
-                Order Failed
+                {getErrorDetails(order)?.title || 'Order Failed'}
               </CardTitle>
               <CardDescription>
                 There was an issue processing your order
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {order.last_fulfillment_error && (
-                <div className="bg-muted/50 p-3 rounded-lg">
-                  <p className="text-sm text-muted-foreground">Error Details</p>
-                  <p className="text-sm text-destructive">{order.last_fulfillment_error}</p>
-                </div>
-              )}
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Error Details</AlertTitle>
+                <AlertDescription>
+                  {getErrorDetails(order)?.message || order.last_fulfillment_error || 'An unknown error occurred'}
+                </AlertDescription>
+              </Alert>
+              
               <p className="text-sm text-muted-foreground">
-                Please contact support at support@esimquest.com for assistance.
+                {getErrorDetails(order)?.action}
               </p>
+              
+              {getErrorDetails(order)?.showRefresh && (
+                <Button 
+                  onClick={refreshOrder} 
+                  disabled={refreshing}
+                  variant="outline"
+                  className="w-full"
+                >
+                  {refreshing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Checking Status...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Check Status
+                    </>
+                  )}
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}

@@ -216,18 +216,11 @@ export async function createRoamOrder(
   } catch (error) {
     console.error('Roam order creation failed:', error);
     
+    // Edge function will handle updating order status to 'failed'
+    // Don't update here to avoid race conditions
+    
     const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-    
-    // Update order status to 'failed'
-    await supabase
-      .from('orders')
-      .update({
-        status: 'failed',
-        last_fulfillment_error: errorMessage
-      })
-      .eq('id', orderId);
-    
-    throw new Error('Failed to create eSIM order. Please try again or contact support.');
+    throw new Error(errorMessage);
   }
 }
 
