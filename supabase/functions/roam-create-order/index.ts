@@ -58,16 +58,19 @@ serve(async (req) => {
           .maybeSingle()
         
         if (mappingError) {
-          console.error('Mapping error for product:', item.product_id, mappingError)
+          console.error('❌ Mapping error for product:', item.product_id, mappingError)
           throw new Error(`Failed to get product mapping: ${mappingError.message}`)
         }
         
         if (!mapping) {
-          console.error('No mapping found for product:', item.product_title)
-          throw new Error(`No Roam mapping found for product: ${item.product_title}`)
+          console.error(`❌ No mapping found for product: ${item.product_title} (ID: ${item.product_id})`)
+          throw new Error(
+            `Product "${item.product_title}" is not configured. ` +
+            `Please sync products in the admin panel at /admin/sync`
+          )
         }
         
-        console.log('Product mapped:', item.product_title, '->', mapping.roam_product_code)
+        console.log('✅ Product mapped:', item.product_title, '->', mapping.roam_product_code)
         
         return {
           productCode: mapping.roam_product_code,
