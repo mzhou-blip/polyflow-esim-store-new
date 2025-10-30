@@ -17,13 +17,25 @@ async function adminApiRequest(query: string, variables: any = {}) {
     throw new Error('Admin token not set. Call setAdminToken() first.');
   }
 
-  const response = await fetch(SHOPIFY_ADMIN_URL, {
+  const VITE_SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+  const edgeFunctionUrl = `${VITE_SUPABASE_URL}/functions/v1/shopify-admin-upload`;
+
+  // Get the current user's session token for authentication
+  const { supabase } = await import('@/integrations/supabase/client');
+  const { data: { session } } = await supabase.auth.getSession();
+  
+  if (!session) {
+    throw new Error('User not authenticated');
+  }
+
+  const response = await fetch(edgeFunctionUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Shopify-Access-Token': ADMIN_TOKEN
+      'Authorization': `Bearer ${session.access_token}`,
     },
     body: JSON.stringify({
+      adminToken: ADMIN_TOKEN,
       query,
       variables,
     }),
