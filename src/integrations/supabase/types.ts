@@ -27,6 +27,7 @@ export type Database = {
           shopify_variant_id: string
           updated_at: string | null
           user_id: string
+          variant_sku: string | null
           variant_title: string | null
         }
         Insert: {
@@ -41,6 +42,7 @@ export type Database = {
           shopify_variant_id: string
           updated_at?: string | null
           user_id: string
+          variant_sku?: string | null
           variant_title?: string | null
         }
         Update: {
@@ -55,6 +57,7 @@ export type Database = {
           shopify_variant_id?: string
           updated_at?: string | null
           user_id?: string
+          variant_sku?: string | null
           variant_title?: string | null
         }
         Relationships: []
