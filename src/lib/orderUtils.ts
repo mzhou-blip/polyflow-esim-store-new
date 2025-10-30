@@ -137,6 +137,101 @@ export async function createMockOrder(
 }
 
 /**
+ * Creates a real Roam order via API
+ */
+export async function createRoamOrder(
+  userId: string,
+  userEmail: string,
+  userName: string | null,
+  cartItems: CartItem[]
+): Promise<string> {
+  if (!userId || !userEmail || cartItems.length === 0) {
+    throw new Error('Invalid order data');
+  }
+
+  // Calculate total
+  const totalAmount = cartItems.reduce(
+    (sum, item) => sum + parseFloat(item.price.amount) * item.quantity,
+    0
+  );
+
+  // Format items for database
+  const orderItems = cartItems.map(item => ({
+    product_id: item.product.node.id,
+    product_title: item.product.node.title,
+    variant_id: item.variantId,
+    variant_title: item.variantTitle,
+    quantity: item.quantity,
+    price: parseFloat(item.price.amount),
+    currency: item.price.currencyCode,
+    image_url: item.product.node.images?.edges?.[0]?.node?.url || null
+  }));
+
+  // 1. Create order in database with status 'pending'
+  const { data, error } = await supabase
+    .from('orders')
+    .insert({
+      user_id: userId,
+      customer_email: userEmail,
+      customer_name: userName,
+      total_amount: totalAmount,
+      currency: cartItems[0]?.price.currencyCode || 'USD',
+      status: 'pending',
+      items: orderItems,
+      shopify_order_number: `ORDER-${Date.now()}`,
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    console.error('Error creating order:', error);
+    throw new Error('Failed to create order');
+  }
+
+  const orderId = data.id;
+
+  // 2. Call edge function to create Roam order
+  try {
+    const { data: roamData, error: roamError } = await supabase.functions.invoke(
+      'roam-create-order',
+      {
+        body: { orderId }
+      }
+    );
+
+    if (roamError) {
+      throw new Error(roamError.message);
+    }
+
+    if (!roamData.success) {
+      throw new Error(roamData.error || 'Failed to create Roam order');
+    }
+
+    // 3. Order created successfully with Roam
+    // Status is now 'processing'
+    // eSIM codes will come via webhook later
+    
+    return orderId;
+    
+  } catch (error) {
+    console.error('Roam order creation failed:', error);
+    
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+    
+    // Update order status to 'failed'
+    await supabase
+      .from('orders')
+      .update({
+        status: 'failed',
+        last_fulfillment_error: errorMessage
+      })
+      .eq('id', orderId);
+    
+    throw new Error('Failed to create eSIM order. Please try again or contact support.');
+  }
+}
+
+/**
  * Clears the user's cart from the database
  */
 export async function clearUserCart(userId: string): Promise<void> {

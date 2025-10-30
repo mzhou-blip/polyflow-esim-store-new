@@ -68,9 +68,18 @@ export type Database = {
           customer_name: string | null
           esim_activation_codes: Json | null
           esim_qr_codes: Json | null
+          estimated_fulfillment_time: string | null
+          fulfillment_attempts: number | null
+          fulfillment_completed_at: string | null
           fulfillment_status: string | null
           id: string
+          idempotency_key: string | null
           items: Json
+          last_fulfillment_error: string | null
+          roam_items_status: Json | null
+          roam_order_id: string | null
+          roam_status: string | null
+          roam_transaction_ref: string | null
           shopify_checkout_id: string | null
           shopify_order_id: string | null
           shopify_order_number: string | null
@@ -88,9 +97,18 @@ export type Database = {
           customer_name?: string | null
           esim_activation_codes?: Json | null
           esim_qr_codes?: Json | null
+          estimated_fulfillment_time?: string | null
+          fulfillment_attempts?: number | null
+          fulfillment_completed_at?: string | null
           fulfillment_status?: string | null
           id?: string
+          idempotency_key?: string | null
           items: Json
+          last_fulfillment_error?: string | null
+          roam_items_status?: Json | null
+          roam_order_id?: string | null
+          roam_status?: string | null
+          roam_transaction_ref?: string | null
           shopify_checkout_id?: string | null
           shopify_order_id?: string | null
           shopify_order_number?: string | null
@@ -108,9 +126,18 @@ export type Database = {
           customer_name?: string | null
           esim_activation_codes?: Json | null
           esim_qr_codes?: Json | null
+          estimated_fulfillment_time?: string | null
+          fulfillment_attempts?: number | null
+          fulfillment_completed_at?: string | null
           fulfillment_status?: string | null
           id?: string
+          idempotency_key?: string | null
           items?: Json
+          last_fulfillment_error?: string | null
+          roam_items_status?: Json | null
+          roam_order_id?: string | null
+          roam_status?: string | null
+          roam_transaction_ref?: string | null
           shopify_checkout_id?: string | null
           shopify_order_id?: string | null
           shopify_order_number?: string | null
@@ -119,6 +146,54 @@ export type Database = {
           tracking_number?: string | null
           updated_at?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      product_roam_mappings: {
+        Row: {
+          created_at: string | null
+          data_amount: number | null
+          data_unit: string | null
+          duration: number | null
+          duration_unit: string | null
+          expected_price: number
+          id: string
+          product_name: string | null
+          region: string | null
+          roam_product_code: string
+          shopify_product_id: string
+          shopify_variant_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          data_amount?: number | null
+          data_unit?: string | null
+          duration?: number | null
+          duration_unit?: string | null
+          expected_price: number
+          id?: string
+          product_name?: string | null
+          region?: string | null
+          roam_product_code: string
+          shopify_product_id: string
+          shopify_variant_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          data_amount?: number | null
+          data_unit?: string | null
+          duration?: number | null
+          duration_unit?: string | null
+          expected_price?: number
+          id?: string
+          product_name?: string | null
+          region?: string | null
+          roam_product_code?: string
+          shopify_product_id?: string
+          shopify_variant_id?: string | null
+          updated_at?: string | null
         }
         Relationships: []
       }

@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { Loader2, ArrowLeft, Copy, Download, QrCode, Package, CheckCircle2 } from 'lucide-react';
+import { Loader2, ArrowLeft, Copy, Download, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface OrderData {
@@ -24,6 +24,11 @@ interface OrderData {
   customer_name: string;
   customer_email: string;
   tracking_number: string | null;
+  roam_order_id: string | null;
+  roam_status: string | null;
+  estimated_fulfillment_time: string | null;
+  last_fulfillment_error: string | null;
+  fulfillment_completed_at: string | null;
 }
 
 const OrderDetail = () => {
@@ -31,6 +36,7 @@ const OrderDetail = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [order, setOrder] = useState<OrderData | null>(null);
 
   useEffect(() => {
@@ -63,6 +69,25 @@ const OrderDetail = () => {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success('Copied to clipboard!');
+  };
+
+  const refreshOrder = async () => {
+    if (!user || !id) return;
+    
+    setRefreshing(true);
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .single();
+    
+    setRefreshing(false);
+    
+    if (!error && data) {
+      setOrder(data as OrderData);
+      toast.success('Order status updated');
+    }
   };
 
   if (loading) {
@@ -111,6 +136,103 @@ const OrderDetail = () => {
           </Badge>
         </div>
 
+        {/* Pending Order Status */}
+        {order.status === 'pending' && (
+          <Card className="border-yellow-500/50 bg-yellow-500/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-yellow-600" />
+                Order Pending
+              </CardTitle>
+              <CardDescription>
+                Your order is waiting to be processed
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Please wait while we process your order...
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Processing Order Status */}
+        {order.status === 'processing' && (
+          <Card className="border-primary/50 bg-primary/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                eSIM Being Prepared
+              </CardTitle>
+              <CardDescription>
+                Your eSIM order is being fulfilled by our partner
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {order.roam_order_id && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Roam Order ID</p>
+                  <p className="font-mono text-sm">{order.roam_order_id}</p>
+                </div>
+              )}
+              {order.estimated_fulfillment_time && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Estimated Fulfillment</p>
+                  <p className="text-sm">{format(new Date(order.estimated_fulfillment_time), 'PPp')}</p>
+                </div>
+              )}
+              <p className="text-sm text-muted-foreground">
+                Your eSIM codes will appear here when ready. You can refresh this page to check the status.
+              </p>
+              <Button 
+                onClick={refreshOrder} 
+                disabled={refreshing}
+                variant="outline"
+                className="w-full"
+              >
+                {refreshing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Checking Status...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Check Status
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Failed Order Status */}
+        {order.status === 'failed' && (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-destructive" />
+                Order Failed
+              </CardTitle>
+              <CardDescription>
+                There was an issue processing your order
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {order.last_fulfillment_error && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Error Details</p>
+                  <p className="text-sm text-destructive">{order.last_fulfillment_error}</p>
+                </div>
+              )}
+              <p className="text-sm text-muted-foreground">
+                Please contact support at support@esimquest.com for assistance.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Completed Order with eSIM Codes */}
         {order.status === 'completed' && order.esim_activation_codes && (
           <Card className="border-primary">
             <CardHeader>

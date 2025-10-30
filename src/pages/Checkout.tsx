@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useCartStore } from '@/stores/cartStore';
-import { createMockOrder, clearUserCart } from '@/lib/orderUtils';
+import { createRoamOrder, createMockOrder, clearUserCart } from '@/lib/orderUtils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -44,8 +44,8 @@ export default function Checkout() {
         m.supabase.from('profiles').select('full_name').eq('id', user.id).single()
       );
 
-      // Create mock order in database
-      const newOrderId = await createMockOrder(
+      // Create Roam order via API
+      const newOrderId = await createRoamOrder(
         user.id,
         user.email || '',
         profile?.full_name || null,
@@ -61,7 +61,7 @@ export default function Checkout() {
       setOrderComplete(true);
 
       toast.success('Order placed successfully!', {
-        description: 'Your eSIM activation codes are ready',
+        description: 'Your eSIM is being prepared. You\'ll be notified when ready.',
         icon: <CheckCircle className="h-5 w-5" />
       });
     } catch (error) {
@@ -87,9 +87,9 @@ export default function Checkout() {
                 <CheckCircle className="w-10 h-10 text-primary" />
               </div>
               <div>
-                <CardTitle className="text-3xl">Order Complete!</CardTitle>
+                <CardTitle className="text-3xl">Order Placed!</CardTitle>
                 <CardDescription className="text-lg mt-2">
-                  Your test order has been placed successfully
+                  Your order is being processed
                 </CardDescription>
               </div>
             </CardHeader>
@@ -111,9 +111,11 @@ export default function Checkout() {
 
               <div className="bg-primary/5 border border-primary/20 p-4 rounded-lg">
                 <p className="text-sm text-center">
-                  <Badge variant="secondary" className="mb-2">TEST MODE</Badge>
+                  <Badge variant="secondary" className="mb-2">PROCESSING</Badge>
                   <br />
-                  This is a test order. Your eSIM activation codes and QR codes are available in the order details.
+                  Your eSIM is being prepared by our partner. Estimated fulfillment: ~5 minutes.
+                  <br />
+                  We'll update your order when it's ready.
                 </p>
               </div>
             </CardContent>
