@@ -10,6 +10,53 @@ export interface SyncResult {
   error?: string;
 }
 
+export interface SyncStatus {
+  totalShopifyProducts: number;
+  totalRoamProducts: number;
+  mappedProducts: number;
+  unmappedProducts: number;
+}
+
+export async function getSyncStatus(): Promise<SyncStatus> {
+  try {
+    const roamProducts = getProducts();
+    
+    // Fetch Shopify products count
+    const shopifyData = await storefrontApiRequest(PRODUCTS_QUERY, { first: 250 });
+    const shopifyProductsCount = shopifyData?.data?.products?.edges?.length || 0;
+    
+    // Fetch mapped products count
+    const { count: mappedCount, error } = await supabase
+      .from('product_roam_mappings')
+      .select('*', { count: 'exact', head: true });
+    
+    if (error) {
+      console.error('Error fetching mapped products count:', error);
+      return {
+        totalShopifyProducts: shopifyProductsCount,
+        totalRoamProducts: roamProducts.length,
+        mappedProducts: 0,
+        unmappedProducts: roamProducts.length
+      };
+    }
+    
+    return {
+      totalShopifyProducts: shopifyProductsCount,
+      totalRoamProducts: roamProducts.length,
+      mappedProducts: mappedCount || 0,
+      unmappedProducts: Math.max(0, roamProducts.length - (mappedCount || 0))
+    };
+  } catch (error) {
+    console.error('Error getting sync status:', error);
+    return {
+      totalShopifyProducts: 0,
+      totalRoamProducts: 0,
+      mappedProducts: 0,
+      unmappedProducts: 0
+    };
+  }
+}
+
 export async function syncProductMappings(): Promise<SyncResult> {
   try {
     const roamProducts = getProducts();
@@ -30,6 +77,7 @@ export async function syncProductMappings(): Promise<SyncResult> {
     });
     
     const mappings = [];
+    const notFound = [];
     
     for (const roamProduct of roamProducts) {
       const handle = getShopifyHandle(roamProduct.name);
@@ -55,6 +103,8 @@ export async function syncProductMappings(): Promise<SyncResult> {
           duration: roamProduct.duration.amount,
           duration_unit: roamProduct.duration.unit
         });
+      } else {
+        notFound.push(roamProduct.name);
       }
     }
     
@@ -68,7 +118,7 @@ export async function syncProductMappings(): Promise<SyncResult> {
       };
     }
     
-    // Batch insert mappings with upsert
+    // Batch insert/update mappings with upsert
     const { error } = await supabase
       .from('product_roam_mappings')
       .upsert(mappings, { 
@@ -91,7 +141,7 @@ export async function syncProductMappings(): Promise<SyncResult> {
       success: true, 
       synced: mappings.length, 
       total: roamProducts.length,
-      missing: roamProducts.length - mappings.length 
+      missing: notFound.length 
     };
     
   } catch (error) {

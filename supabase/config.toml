@@ -2,6 +2,3 @@ project_id = "ddspimcttvpgelogsvxp"
 
 [functions.roam-create-order]
 verify_jwt = true
-
-[functions.shopify-admin-upload]
-verify_jwt = true

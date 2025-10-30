@@ -69,9 +69,9 @@ export const Header = () => {
                 {isAdmin && (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => navigate('/admin/upload')}>
+                    <DropdownMenuItem onClick={() => navigate('/admin/sync')}>
                       <Settings className="h-4 w-4 mr-2" />
-                      Admin: Upload Products
+                      Admin: Product Sync
                     </DropdownMenuItem>
                   </>
                 )}
