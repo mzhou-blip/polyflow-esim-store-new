@@ -16,8 +16,11 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders })
   }
 
+  let orderId: string | undefined
+  
   try {
-    const { orderId } = await req.json()
+    const body = await req.json()
+    orderId = body.orderId
     
     console.log('Processing order:', orderId)
     
@@ -143,9 +146,6 @@ serve(async (req) => {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
     
     // Try to update order status to failed if we have orderId
-    const body = await req.clone().json().catch(() => ({}))
-    const orderId = body.orderId
-    
     if (orderId && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
       const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
       await supabase
