@@ -161,7 +161,7 @@ const Orders = () => {
                   <div className="flex gap-2 flex-wrap">
                     {order.items?.slice(0, 3).map((item: any, idx: number) => (
                       <div key={idx} className="text-sm text-muted-foreground">
-                        {item.title || item.name}
+                        {item.product_title}{item.variant_title && ` - ${item.variant_title}`}
                       </div>
                     ))}
                     {order.items?.length > 3 && (

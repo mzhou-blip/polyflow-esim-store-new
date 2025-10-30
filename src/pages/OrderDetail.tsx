@@ -341,13 +341,16 @@ const OrderDetail = () => {
             {order.items?.map((item: any, idx: number) => (
               <div key={idx} className="flex justify-between items-start">
                 <div>
-                  <p className="font-medium">{item.title || item.name}</p>
+                  <p className="font-medium">{item.product_title}</p>
+                  {item.variant_title && (
+                    <p className="text-xs text-muted-foreground">{item.variant_title}</p>
+                  )}
                   <p className="text-sm text-muted-foreground">
                     Quantity: {item.quantity}
                   </p>
                 </div>
                 <p className="font-semibold">
-                  {order.currency} {((item.price || 0) * item.quantity).toFixed(2)}
+                  {item.currency || order.currency} {(parseFloat(item.price || 0) * item.quantity).toFixed(2)}
                 </p>
               </div>
             ))}
