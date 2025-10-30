@@ -1,0 +1,4510 @@
+[
+  {
+    "code": "AF-1GB-7D",
+    "name": "Afghanistan  1GB 7Days",
+    "price": 591,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "AF",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "AF",
+        "locationLogo": "/img/flags/af.png",
+        "locationName": "Afghanistan",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Etisalat"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "AF29-1GB-7D",
+    "name": "Africa 1GB 7Days",
+    "price": 1000,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "BF,LR,TZ,SC,SD,UG,MA,BW,MG,GA,KE,SN,ML,CD,GH,EG,CF,CG,CI,ZA,SZ,MW,TD,GW,RE,ZM,NE,NG,TN",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "BW",
+        "locationLogo": "/img/flags/bw.png",
+        "locationName": "Botswana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Mascom"
+          }
+        ]
+      },
+      {
+        "locationCode": "BF",
+        "locationLogo": "/img/flags/bf.png",
+        "locationName": "Burkina Faso",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "CF",
+        "locationLogo": "/img/flags/cf.png",
+        "locationName": "Central African Republic",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "TD",
+        "locationLogo": "/img/flags/td.png",
+        "locationName": "Chad",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CI",
+        "locationLogo": "/img/flags/ci.png",
+        "locationName": "Cote d'Ivoire",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "CD",
+        "locationLogo": "/img/flags/cd.png",
+        "locationName": "Democratic Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange RDC"
+          }
+        ]
+      },
+      {
+        "locationCode": "EG",
+        "locationLogo": "/img/flags/eg.png",
+        "locationName": "Egypt",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "SZ",
+        "locationLogo": "/img/flags/sz.png",
+        "locationName": "Eswatini",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "GA",
+        "locationLogo": "/img/flags/ga.png",
+        "locationName": "Gabon",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "GH",
+        "locationLogo": "/img/flags/gh.png",
+        "locationName": "Ghana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "AirtelTigo"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "GW",
+        "locationLogo": "/img/flags/gw.png",
+        "locationName": "Guinea-Bissau",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "MTN Areeba"
+          }
+        ]
+      },
+      {
+        "locationCode": "KE",
+        "locationLogo": "/img/flags/ke.png",
+        "locationName": "Kenya",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "LR",
+        "locationLogo": "/img/flags/lr.png",
+        "locationName": "Liberia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Lonestar Cell MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MG",
+        "locationLogo": "/img/flags/mg.png",
+        "locationName": "Madagascar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MW",
+        "locationLogo": "/img/flags/mw.png",
+        "locationName": "Malawi",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "ML",
+        "locationLogo": "/img/flags/ml.png",
+        "locationName": "Mali",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MA",
+        "locationLogo": "/img/flags/ma.png",
+        "locationName": "Morocco",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IAM"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "INWI"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Orange Morocco"
+          }
+        ]
+      },
+      {
+        "locationCode": "NE",
+        "locationLogo": "/img/flags/ne.png",
+        "locationName": "Niger",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "NG",
+        "locationLogo": "/img/flags/ng.png",
+        "locationName": "Nigeria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CG",
+        "locationLogo": "/img/flags/cg.png",
+        "locationName": "Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "RE",
+        "locationLogo": "/img/flags/re.png",
+        "locationName": "Reunion",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "SN",
+        "locationLogo": "/img/flags/sn.png",
+        "locationName": "Senegal",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "SC",
+        "locationLogo": "/img/flags/sc.png",
+        "locationName": "Seychelles",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZA",
+        "locationLogo": "/img/flags/za.png",
+        "locationName": "South Africa",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Vodacom"
+          }
+        ]
+      },
+      {
+        "locationCode": "SD",
+        "locationLogo": "/img/flags/sd.png",
+        "locationName": "Sudan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "TZ",
+        "locationLogo": "/img/flags/tz.png",
+        "locationName": "Tanzania",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "TN",
+        "locationLogo": "/img/flags/tn.png",
+        "locationName": "Tunisia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "OOREDOO TN"
+          }
+        ]
+      },
+      {
+        "locationCode": "UG",
+        "locationLogo": "/img/flags/ug.png",
+        "locationName": "Uganda",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZM",
+        "locationLogo": "/img/flags/zm.png",
+        "locationName": "Zambia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "AX-1GB-1D",
+    "name": "Aland Islands 1GB/Day",
+    "price": 235,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 1,
+      "unit": "DAY"
+    },
+    "region": "AX",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "AX",
+        "locationLogo": "/img/flags/ax.png",
+        "locationName": "Aland Islands",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "AMT"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-100MB-7D",
+    "name": "Canada 100MB 7Days",
+    "price": 41,
+    "currency": "USD",
+    "dataBytes": 104857600,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-10GB-30D",
+    "name": "Canada 10GB 30Days",
+    "price": 1366,
+    "currency": "USD",
+    "dataBytes": 10737418240,
+    "duration": {
+      "amount": 30,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-1GB-7D",
+    "name": "Canada 1GB 7Days",
+    "price": 207,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-3GB-15D",
+    "name": "Canada 3GB 15Days",
+    "price": 511,
+    "currency": "USD",
+    "dataBytes": 3221225472,
+    "duration": {
+      "amount": 15,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-3GB-30D",
+    "name": "Canada 3GB 30Days",
+    "price": 517,
+    "currency": "USD",
+    "dataBytes": 3221225472,
+    "duration": {
+      "amount": 30,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CA-500MB-7D",
+    "name": "Canada 500MB 7Days",
+    "price": 110,
+    "currency": "USD",
+    "dataBytes": 524288000,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "CA",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CN3-10GB-30D",
+    "name": "China (mainland HK Macao) 10GB 30Days",
+    "price": 1366,
+    "currency": "USD",
+    "dataBytes": 10737418240,
+    "duration": {
+      "amount": 30,
+      "unit": "DAY"
+    },
+    "region": "MO,HK,CN",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          }
+        ]
+      },
+      {
+        "locationCode": "HK",
+        "locationLogo": "/img/flags/hk.png",
+        "locationName": "Hong Kong (China)",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "csl"
+          }
+        ]
+      },
+      {
+        "locationCode": "MO",
+        "locationLogo": "/img/flags/mo.png",
+        "locationName": "Macao (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "CTM"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CN3-1GB-7D",
+    "name": "China (mainland HK Macao) 1GB 7Days",
+    "price": 207,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "MO,HK,CN",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          }
+        ]
+      },
+      {
+        "locationCode": "HK",
+        "locationLogo": "/img/flags/hk.png",
+        "locationName": "Hong Kong (China)",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "csl"
+          }
+        ]
+      },
+      {
+        "locationCode": "MO",
+        "locationLogo": "/img/flags/mo.png",
+        "locationName": "Macao (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "CTM"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CN3-3GB-15D",
+    "name": "China (mainland HK Macao) 3GB 15Days",
+    "price": 511,
+    "currency": "USD",
+    "dataBytes": 3221225472,
+    "duration": {
+      "amount": 15,
+      "unit": "DAY"
+    },
+    "region": "MO,HK,CN",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          }
+        ]
+      },
+      {
+        "locationCode": "HK",
+        "locationLogo": "/img/flags/hk.png",
+        "locationName": "Hong Kong (China)",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "csl"
+          }
+        ]
+      },
+      {
+        "locationCode": "MO",
+        "locationLogo": "/img/flags/mo.png",
+        "locationName": "Macao (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "CTM"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "CN-1GB-7D",
+    "name": "China 1GB 7Days",
+    "price": 95,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 7,
+      "unit": "DAY"
+    },
+    "region": "CN",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "China Mobile"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "China Telecom"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "GL12-1GB-365D",
+    "name": "Global (120+ areas) 1GB 365Days",
+    "price": 966,
+    "currency": "USD",
+    "dataBytes": 1073741824,
+    "duration": {
+      "amount": 365,
+      "unit": "DAY"
+    },
+    "region": "PR,HK,PT,HN,PY,HR,HU,QA,ID,IE,IL,AE,IN,ZA,IS,IT,AL,AM,AR,AT,ZM,AU,AZ,RO,BA,RS,BE,RU,BG,JO,JP,BO,SA,BR,SC,SE,SG,BW,SI,SK,KE,SN,KG,CA,CD,SV,CF,CG,CH,CI,KR,SZ,CL,CM,CN,KW,CO,CR,KZ,TD,TH,CY,CZ,TN,LI,TR,LK,DE,TW,LR,TZ,DK,LT,LU,LV,UA,UG,MA,MC,MD,ME,MG,US,EC,MK,ML,EE,MO,EG,UY,UZ,MT,MU,MW,MX,MY,ES,NE,NG,NI,NL,NO,FI,FR,NZ,GA,GB,OM,GH,GI,GR,GT,GU,GW,PA,XK,PE,PH,PK,PL",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "AL",
+        "locationLogo": "/img/flags/al.png",
+        "locationName": "Albania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Eagle Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telekom.al"
+          }
+        ]
+      },
+      {
+        "locationCode": "AR",
+        "locationLogo": "/img/flags/ar.png",
+        "locationName": "Argentina",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "AM",
+        "locationLogo": "/img/flags/am.png",
+        "locationName": "Armenia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "MTS"
+          }
+        ]
+      },
+      {
+        "locationCode": "AU",
+        "locationLogo": "/img/flags/au.png",
+        "locationName": "Australia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Optus"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telstra"
+          }
+        ]
+      },
+      {
+        "locationCode": "AT",
+        "locationLogo": "/img/flags/at.png",
+        "locationName": "Austria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Hutchison"
+          }
+        ]
+      },
+      {
+        "locationCode": "AZ",
+        "locationLogo": "/img/flags/az.png",
+        "locationName": "Azerbaijan",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Bakcell"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Azercell"
+          }
+        ]
+      },
+      {
+        "locationCode": "BE",
+        "locationLogo": "/img/flags/be.png",
+        "locationName": "Belgium",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Base"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Proximus"
+          }
+        ]
+      },
+      {
+        "locationCode": "BO",
+        "locationLogo": "/img/flags/bo.png",
+        "locationName": "Bolivia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "BA",
+        "locationLogo": "/img/flags/ba.png",
+        "locationName": "Bosnia and Herzegovina",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "HT-ERONET"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "BH Mobile"
+          }
+        ]
+      },
+      {
+        "locationCode": "BW",
+        "locationLogo": "/img/flags/bw.png",
+        "locationName": "Botswana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Mascom"
+          }
+        ]
+      },
+      {
+        "locationCode": "BR",
+        "locationLogo": "/img/flags/br.png",
+        "locationName": "Brazil",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "TIM"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vivo"
+          }
+        ]
+      },
+      {
+        "locationCode": "BG",
+        "locationLogo": "/img/flags/bg.png",
+        "locationName": "Bulgaria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vivacom"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Telenor"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "CM",
+        "locationLogo": "/img/flags/cm.png",
+        "locationName": "Cameroon",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN Cameroon"
+          }
+        ]
+      },
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Videotron"
+          }
+        ]
+      },
+      {
+        "locationCode": "CF",
+        "locationLogo": "/img/flags/cf.png",
+        "locationName": "Central African Republic",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "TD",
+        "locationLogo": "/img/flags/td.png",
+        "locationName": "Chad",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CL",
+        "locationLogo": "/img/flags/cl.png",
+        "locationName": "Chile",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "entel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "WOM"
+          }
+        ]
+      },
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          }
+        ]
+      },
+      {
+        "locationCode": "CO",
+        "locationLogo": "/img/flags/co.png",
+        "locationName": "Colombia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "CR",
+        "locationLogo": "/img/flags/cr.png",
+        "locationName": "Costa Rica",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "CI",
+        "locationLogo": "/img/flags/ci.png",
+        "locationName": "Cote d'Ivoire",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "HR",
+        "locationLogo": "/img/flags/hr.png",
+        "locationName": "Croatia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "CY",
+        "locationLogo": "/img/flags/cy.png",
+        "locationName": "Cyprus",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Epic"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "PrimeTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CZ",
+        "locationLogo": "/img/flags/cz.png",
+        "locationName": "Czech Republic",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "CD",
+        "locationLogo": "/img/flags/cd.png",
+        "locationName": "Democratic Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange RDC"
+          }
+        ]
+      },
+      {
+        "locationCode": "DK",
+        "locationLogo": "/img/flags/dk.png",
+        "locationName": "Denmark",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "TDC"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "EC",
+        "locationLogo": "/img/flags/ec.png",
+        "locationName": "Ecuador",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "EG",
+        "locationLogo": "/img/flags/eg.png",
+        "locationName": "Egypt",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "SV",
+        "locationLogo": "/img/flags/sv.png",
+        "locationName": "El Salvador",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Digicel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "EE",
+        "locationLogo": "/img/flags/ee.png",
+        "locationName": "Estonia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Elisa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          }
+        ]
+      },
+      {
+        "locationCode": "SZ",
+        "locationLogo": "/img/flags/sz.png",
+        "locationName": "Eswatini",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "FI",
+        "locationLogo": "/img/flags/fi.png",
+        "locationName": "Finland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Elisa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia / DNA"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "DNA"
+          }
+        ]
+      },
+      {
+        "locationCode": "FR",
+        "locationLogo": "/img/flags/fr.png",
+        "locationName": "France",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "SFR"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Bouygues"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Free Mobile"
+          }
+        ]
+      },
+      {
+        "locationCode": "GA",
+        "locationLogo": "/img/flags/ga.png",
+        "locationName": "Gabon",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "DE",
+        "locationLogo": "/img/flags/de.png",
+        "locationName": "Germany",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "GH",
+        "locationLogo": "/img/flags/gh.png",
+        "locationName": "Ghana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "AirtelTigo"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "GI",
+        "locationLogo": "/img/flags/gi.png",
+        "locationName": "Gibraltar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "GibTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "GR",
+        "locationLogo": "/img/flags/gr.png",
+        "locationName": "Greece",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Wind"
+          }
+        ]
+      },
+      {
+        "locationCode": "GU",
+        "locationLogo": "/img/flags/gu.png",
+        "locationName": "Guam",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IT&E Wireless"
+          }
+        ]
+      },
+      {
+        "locationCode": "GT",
+        "locationLogo": "/img/flags/gt.png",
+        "locationName": "Guatemala",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "GW",
+        "locationLogo": "/img/flags/gw.png",
+        "locationName": "Guinea-Bissau",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "MTN Areeba"
+          }
+        ]
+      },
+      {
+        "locationCode": "HN",
+        "locationLogo": "/img/flags/hn.png",
+        "locationName": "Honduras",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "HK",
+        "locationLogo": "/img/flags/hk.png",
+        "locationName": "Hong Kong (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "SmarTone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "csl"
+          }
+        ]
+      },
+      {
+        "locationCode": "HU",
+        "locationLogo": "/img/flags/hu.png",
+        "locationName": "Hungary",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor Hungary"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          }
+        ]
+      },
+      {
+        "locationCode": "IS",
+        "locationLogo": "/img/flags/is.png",
+        "locationName": "Iceland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Nova"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Síminn"
+          }
+        ]
+      },
+      {
+        "locationCode": "IN",
+        "locationLogo": "/img/flags/in.png",
+        "locationName": "India",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "AirTel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Jio"
+          }
+        ]
+      },
+      {
+        "locationCode": "ID",
+        "locationLogo": "/img/flags/id.png",
+        "locationName": "Indonesia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Indosat Ooredoo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Telkomsel"
+          }
+        ]
+      },
+      {
+        "locationCode": "IE",
+        "locationLogo": "/img/flags/ie.png",
+        "locationName": "Ireland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Eir"
+          }
+        ]
+      },
+      {
+        "locationCode": "IL",
+        "locationLogo": "/img/flags/il.png",
+        "locationName": "Israel",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Partner"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Hot Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Pelephone"
+          }
+        ]
+      },
+      {
+        "locationCode": "IT",
+        "locationLogo": "/img/flags/it.png",
+        "locationName": "Italy",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Iliad"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Wind"
+          }
+        ]
+      },
+      {
+        "locationCode": "JP",
+        "locationLogo": "/img/flags/jp.png",
+        "locationName": "Japan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "KDDI"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Rakuten Mobile"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "NTT docomo"
+          }
+        ]
+      },
+      {
+        "locationCode": "JO",
+        "locationLogo": "/img/flags/jo.png",
+        "locationName": "Jordan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Umniah"
+          }
+        ]
+      },
+      {
+        "locationCode": "KZ",
+        "locationLogo": "/img/flags/kz.png",
+        "locationName": "Kazakhstan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2.kz"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "KE",
+        "locationLogo": "/img/flags/ke.png",
+        "locationName": "Kenya",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "XK",
+        "locationLogo": "/img/flags/xk.png",
+        "locationName": "Kosovo",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IPKO"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Vala"
+          }
+        ]
+      },
+      {
+        "locationCode": "KW",
+        "locationLogo": "/img/flags/kw.png",
+        "locationName": "Kuwait",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "KG",
+        "locationLogo": "/img/flags/kg.png",
+        "locationName": "Kyrgyzstan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "MegaCom"
+          }
+        ]
+      },
+      {
+        "locationCode": "LV",
+        "locationLogo": "/img/flags/lv.png",
+        "locationName": "Latvia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "LMT"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Bite"
+          }
+        ]
+      },
+      {
+        "locationCode": "LR",
+        "locationLogo": "/img/flags/lr.png",
+        "locationName": "Liberia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Lonestar Cell MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "LI",
+        "locationLogo": "/img/flags/li.png",
+        "locationName": "Liechtenstein",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "FL1"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "7acht"
+          }
+        ]
+      },
+      {
+        "locationCode": "LT",
+        "locationLogo": "/img/flags/lt.png",
+        "locationName": "Lithuania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "BITĖ"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          }
+        ]
+      },
+      {
+        "locationCode": "LU",
+        "locationLogo": "/img/flags/lu.png",
+        "locationName": "Luxembourg",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "POST"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tango"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MO",
+        "locationLogo": "/img/flags/mo.png",
+        "locationName": "Macao (China)",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "MG",
+        "locationLogo": "/img/flags/mg.png",
+        "locationName": "Madagascar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MW",
+        "locationLogo": "/img/flags/mw.png",
+        "locationName": "Malawi",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MY",
+        "locationLogo": "/img/flags/my.png",
+        "locationName": "Malaysia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Maxis"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "U Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "DiGi"
+          }
+        ]
+      },
+      {
+        "locationCode": "ML",
+        "locationLogo": "/img/flags/ml.png",
+        "locationName": "Mali",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MT",
+        "locationLogo": "/img/flags/mt.png",
+        "locationName": "Malta",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "GO"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Melita"
+          }
+        ]
+      },
+      {
+        "locationCode": "MU",
+        "locationLogo": "/img/flags/mu.png",
+        "locationName": "Mauritius",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "my.t"
+          }
+        ]
+      },
+      {
+        "locationCode": "MX",
+        "locationLogo": "/img/flags/mx.png",
+        "locationName": "Mexico",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Telcel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "MD",
+        "locationLogo": "/img/flags/md.png",
+        "locationName": "Moldova",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Unité"
+          }
+        ]
+      },
+      {
+        "locationCode": "MC",
+        "locationLogo": "/img/flags/mc.png",
+        "locationName": "Monaco",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Monaco Telecom"
+          }
+        ]
+      },
+      {
+        "locationCode": "ME",
+        "locationLogo": "/img/flags/me.png",
+        "locationName": "Montenegro",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "m:tel CG"
+          }
+        ]
+      },
+      {
+        "locationCode": "MA",
+        "locationLogo": "/img/flags/ma.png",
+        "locationName": "Morocco",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IAM"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "INWI"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Orange Morocco"
+          }
+        ]
+      },
+      {
+        "locationCode": "NL",
+        "locationLogo": "/img/flags/nl.png",
+        "locationName": "Netherlands",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "KPN"
+          }
+        ]
+      },
+      {
+        "locationCode": "NZ",
+        "locationLogo": "/img/flags/nz.png",
+        "locationName": "New Zealand",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Spark"
+          }
+        ]
+      },
+      {
+        "locationCode": "NI",
+        "locationLogo": "/img/flags/ni.png",
+        "locationName": "Nicaragua",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "NE",
+        "locationLogo": "/img/flags/ne.png",
+        "locationName": "Niger",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "NG",
+        "locationLogo": "/img/flags/ng.png",
+        "locationName": "Nigeria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MK",
+        "locationLogo": "/img/flags/mk.png",
+        "locationName": "North Macedonia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "vip"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telekom.mk"
+          }
+        ]
+      },
+      {
+        "locationCode": "NO",
+        "locationLogo": "/img/flags/no.png",
+        "locationName": "Norway",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "OM",
+        "locationLogo": "/img/flags/om.png",
+        "locationName": "Oman",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Omantel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "PK",
+        "locationLogo": "/img/flags/pk.png",
+        "locationName": "Pakistan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Jazz"
+          }
+        ]
+      },
+      {
+        "locationCode": "PA",
+        "locationLogo": "/img/flags/pa.png",
+        "locationName": "Panama",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "PY",
+        "locationLogo": "/img/flags/py.png",
+        "locationName": "Paraguay",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "PE",
+        "locationLogo": "/img/flags/pe.png",
+        "locationName": "Peru",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Entel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "PH",
+        "locationLogo": "/img/flags/ph.png",
+        "locationName": "Philippines",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Globe"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "SMART"
+          }
+        ]
+      },
+      {
+        "locationCode": "PL",
+        "locationLogo": "/img/flags/pl.png",
+        "locationName": "Poland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Play"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Plus"
+          }
+        ]
+      },
+      {
+        "locationCode": "PT",
+        "locationLogo": "/img/flags/pt.png",
+        "locationName": "Portugal",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "NOS"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MEO"
+          }
+        ]
+      },
+      {
+        "locationCode": "PR",
+        "locationLogo": "/img/flags/pr.png",
+        "locationName": "Puerto Rico",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "QA",
+        "locationLogo": "/img/flags/qa.png",
+        "locationName": "Qatar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "CG",
+        "locationLogo": "/img/flags/cg.png",
+        "locationName": "Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "RO",
+        "locationLogo": "/img/flags/ro.png",
+        "locationName": "Romania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Digi.Mobil"
+          }
+        ]
+      },
+      {
+        "locationCode": "RU",
+        "locationLogo": "/img/flags/ru.png",
+        "locationName": "Russia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "SA",
+        "locationLogo": "/img/flags/sa.png",
+        "locationName": "Saudi Arabia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Mobily"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          }
+        ]
+      },
+      {
+        "locationCode": "SN",
+        "locationLogo": "/img/flags/sn.png",
+        "locationName": "Senegal",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "RS",
+        "locationLogo": "/img/flags/rs.png",
+        "locationName": "Serbia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "VIP"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTS"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "SC",
+        "locationLogo": "/img/flags/sc.png",
+        "locationName": "Seychelles",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "SG",
+        "locationLogo": "/img/flags/sg.png",
+        "locationName": "Singapore",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "StarHub"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "SingTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "SK",
+        "locationLogo": "/img/flags/sk.png",
+        "locationName": "Slovakia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "SI",
+        "locationLogo": "/img/flags/si.png",
+        "locationName": "Slovenia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Mobitel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telemach"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZA",
+        "locationLogo": "/img/flags/za.png",
+        "locationName": "South Africa",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Vodacom"
+          }
+        ]
+      },
+      {
+        "locationCode": "KR",
+        "locationLogo": "/img/flags/kr.png",
+        "locationName": "South Korea",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "SKTelecom"
+          }
+        ]
+      },
+      {
+        "locationCode": "ES",
+        "locationLogo": "/img/flags/es.png",
+        "locationName": "Spain",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Yoigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "LK",
+        "locationLogo": "/img/flags/lk.png",
+        "locationName": "Sri Lanka",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Mobitel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Etisalat"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Dialog"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "SE",
+        "locationLogo": "/img/flags/se.png",
+        "locationName": "Sweden",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "CH",
+        "locationLogo": "/img/flags/ch.png",
+        "locationName": "Switzerland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Sunrise"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Salt"
+          }
+        ]
+      },
+      {
+        "locationCode": "TW",
+        "locationLogo": "/img/flags/tw.png",
+        "locationName": "Taiwan (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Chunghwa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "FarEasTone"
+          }
+        ]
+      },
+      {
+        "locationCode": "TZ",
+        "locationLogo": "/img/flags/tz.png",
+        "locationName": "Tanzania",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "TH",
+        "locationLogo": "/img/flags/th.png",
+        "locationName": "Thailand",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "TrueMove H"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "CAT"
+          }
+        ]
+      },
+      {
+        "locationCode": "TN",
+        "locationLogo": "/img/flags/tn.png",
+        "locationName": "Tunisia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "OOREDOO TN"
+          }
+        ]
+      },
+      {
+        "locationCode": "TR",
+        "locationLogo": "/img/flags/tr.png",
+        "locationName": "Turkey",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Türk Telekom"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Turkcell"
+          }
+        ]
+      },
+      {
+        "locationCode": "UG",
+        "locationLogo": "/img/flags/ug.png",
+        "locationName": "Uganda",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "UA",
+        "locationLogo": "/img/flags/ua.png",
+        "locationName": "Ukraine",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "lifecell"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Kyivstar"
+          }
+        ]
+      },
+      {
+        "locationCode": "AE",
+        "locationLogo": "/img/flags/ae.png",
+        "locationName": "United Arab Emirates",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Etisalat"
+          }
+        ]
+      },
+      {
+        "locationCode": "GB",
+        "locationLogo": "/img/flags/gb.png",
+        "locationName": "United Kingdom",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "US",
+        "locationLogo": "/img/flags/us.png",
+        "locationName": "United States",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Verizon"
+          }
+        ]
+      },
+      {
+        "locationCode": "UY",
+        "locationLogo": "/img/flags/uy.png",
+        "locationName": "Uruguay",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Antel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "UZ",
+        "locationLogo": "/img/flags/uz.png",
+        "locationName": "Uzbekistan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZM",
+        "locationLogo": "/img/flags/zm.png",
+        "locationName": "Zambia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "GL12-3GB-30D",
+    "name": "Global (120+ areas) 3GB 30Days",
+    "price": 1573,
+    "currency": "USD",
+    "dataBytes": 3221225472,
+    "duration": {
+      "amount": 30,
+      "unit": "DAY"
+    },
+    "region": "PR,HK,PT,HN,PY,HR,HU,QA,ID,IE,IL,AE,IN,ZA,IS,IT,AL,AM,AR,AT,ZM,AU,AZ,RO,BA,RS,BE,RU,BG,JO,JP,BO,SA,BR,SC,SE,SG,BW,SI,SK,KE,SN,KG,CA,CD,SV,CF,CG,CH,CI,KR,SZ,CL,CM,CN,KW,CO,CR,KZ,TD,TH,CY,CZ,TN,LI,TR,LK,DE,TW,LR,TZ,DK,LT,LU,LV,UA,UG,MA,MC,MD,ME,MG,US,EC,MK,ML,EE,MO,EG,UY,UZ,MT,MU,MW,MX,MY,ES,NE,NG,NI,NL,NO,FI,FR,NZ,GA,GB,OM,GH,GI,GR,GT,GU,GW,PA,XK,PE,PH,PK,PL",
+    "speed": null,
+    "networkType": null,
+    "activationMethod": null,
+    "locationNetworkList": [
+      {
+        "locationCode": "AL",
+        "locationLogo": "/img/flags/al.png",
+        "locationName": "Albania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Eagle Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telekom.al"
+          }
+        ]
+      },
+      {
+        "locationCode": "AR",
+        "locationLogo": "/img/flags/ar.png",
+        "locationName": "Argentina",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "AM",
+        "locationLogo": "/img/flags/am.png",
+        "locationName": "Armenia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "MTS"
+          }
+        ]
+      },
+      {
+        "locationCode": "AU",
+        "locationLogo": "/img/flags/au.png",
+        "locationName": "Australia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Optus"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telstra"
+          }
+        ]
+      },
+      {
+        "locationCode": "AT",
+        "locationLogo": "/img/flags/at.png",
+        "locationName": "Austria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Hutchison"
+          }
+        ]
+      },
+      {
+        "locationCode": "AZ",
+        "locationLogo": "/img/flags/az.png",
+        "locationName": "Azerbaijan",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Bakcell"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Azercell"
+          }
+        ]
+      },
+      {
+        "locationCode": "BE",
+        "locationLogo": "/img/flags/be.png",
+        "locationName": "Belgium",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Base"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Proximus"
+          }
+        ]
+      },
+      {
+        "locationCode": "BO",
+        "locationLogo": "/img/flags/bo.png",
+        "locationName": "Bolivia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "BA",
+        "locationLogo": "/img/flags/ba.png",
+        "locationName": "Bosnia and Herzegovina",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "HT-ERONET"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "BH Mobile"
+          }
+        ]
+      },
+      {
+        "locationCode": "BW",
+        "locationLogo": "/img/flags/bw.png",
+        "locationName": "Botswana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Mascom"
+          }
+        ]
+      },
+      {
+        "locationCode": "BR",
+        "locationLogo": "/img/flags/br.png",
+        "locationName": "Brazil",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "TIM"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vivo"
+          }
+        ]
+      },
+      {
+        "locationCode": "BG",
+        "locationLogo": "/img/flags/bg.png",
+        "locationName": "Bulgaria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vivacom"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Telenor"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "CM",
+        "locationLogo": "/img/flags/cm.png",
+        "locationName": "Cameroon",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN Cameroon"
+          }
+        ]
+      },
+      {
+        "locationCode": "CA",
+        "locationLogo": "/img/flags/ca.png",
+        "locationName": "Canada",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Rogers Wireless"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Videotron"
+          }
+        ]
+      },
+      {
+        "locationCode": "CF",
+        "locationLogo": "/img/flags/cf.png",
+        "locationName": "Central African Republic",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "TD",
+        "locationLogo": "/img/flags/td.png",
+        "locationName": "Chad",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CL",
+        "locationLogo": "/img/flags/cl.png",
+        "locationName": "Chile",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "entel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "WOM"
+          }
+        ]
+      },
+      {
+        "locationCode": "CN",
+        "locationLogo": "/img/flags/cn.png",
+        "locationName": "China mainland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "China Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "China Unicom"
+          }
+        ]
+      },
+      {
+        "locationCode": "CO",
+        "locationLogo": "/img/flags/co.png",
+        "locationName": "Colombia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "CR",
+        "locationLogo": "/img/flags/cr.png",
+        "locationName": "Costa Rica",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "CI",
+        "locationLogo": "/img/flags/ci.png",
+        "locationName": "Cote d'Ivoire",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "HR",
+        "locationLogo": "/img/flags/hr.png",
+        "locationName": "Croatia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "CY",
+        "locationLogo": "/img/flags/cy.png",
+        "locationName": "Cyprus",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Epic"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "PrimeTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "CZ",
+        "locationLogo": "/img/flags/cz.png",
+        "locationName": "Czech Republic",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "CD",
+        "locationLogo": "/img/flags/cd.png",
+        "locationName": "Democratic Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange RDC"
+          }
+        ]
+      },
+      {
+        "locationCode": "DK",
+        "locationLogo": "/img/flags/dk.png",
+        "locationName": "Denmark",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "TDC"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "EC",
+        "locationLogo": "/img/flags/ec.png",
+        "locationName": "Ecuador",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "EG",
+        "locationLogo": "/img/flags/eg.png",
+        "locationName": "Egypt",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "SV",
+        "locationLogo": "/img/flags/sv.png",
+        "locationName": "El Salvador",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Digicel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "EE",
+        "locationLogo": "/img/flags/ee.png",
+        "locationName": "Estonia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Elisa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          }
+        ]
+      },
+      {
+        "locationCode": "SZ",
+        "locationLogo": "/img/flags/sz.png",
+        "locationName": "Eswatini",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Swazi MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "FI",
+        "locationLogo": "/img/flags/fi.png",
+        "locationName": "Finland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Elisa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia / DNA"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "DNA"
+          }
+        ]
+      },
+      {
+        "locationCode": "FR",
+        "locationLogo": "/img/flags/fr.png",
+        "locationName": "France",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "SFR"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Bouygues"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Free Mobile"
+          }
+        ]
+      },
+      {
+        "locationCode": "GA",
+        "locationLogo": "/img/flags/ga.png",
+        "locationName": "Gabon",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "DE",
+        "locationLogo": "/img/flags/de.png",
+        "locationName": "Germany",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "GH",
+        "locationLogo": "/img/flags/gh.png",
+        "locationName": "Ghana",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "AirtelTigo"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "GI",
+        "locationLogo": "/img/flags/gi.png",
+        "locationName": "Gibraltar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "GibTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "GR",
+        "locationLogo": "/img/flags/gr.png",
+        "locationName": "Greece",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Wind"
+          }
+        ]
+      },
+      {
+        "locationCode": "GU",
+        "locationLogo": "/img/flags/gu.png",
+        "locationName": "Guam",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IT&E Wireless"
+          }
+        ]
+      },
+      {
+        "locationCode": "GT",
+        "locationLogo": "/img/flags/gt.png",
+        "locationName": "Guatemala",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "movistar"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "GW",
+        "locationLogo": "/img/flags/gw.png",
+        "locationName": "Guinea-Bissau",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "MTN Areeba"
+          }
+        ]
+      },
+      {
+        "locationCode": "HN",
+        "locationLogo": "/img/flags/hn.png",
+        "locationName": "Honduras",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "HK",
+        "locationLogo": "/img/flags/hk.png",
+        "locationName": "Hong Kong (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "SmarTone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "csl"
+          }
+        ]
+      },
+      {
+        "locationCode": "HU",
+        "locationLogo": "/img/flags/hu.png",
+        "locationName": "Hungary",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor Hungary"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          }
+        ]
+      },
+      {
+        "locationCode": "IS",
+        "locationLogo": "/img/flags/is.png",
+        "locationName": "Iceland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Nova"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Síminn"
+          }
+        ]
+      },
+      {
+        "locationCode": "IN",
+        "locationLogo": "/img/flags/in.png",
+        "locationName": "India",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "AirTel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Jio"
+          }
+        ]
+      },
+      {
+        "locationCode": "ID",
+        "locationLogo": "/img/flags/id.png",
+        "locationName": "Indonesia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Indosat Ooredoo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Telkomsel"
+          }
+        ]
+      },
+      {
+        "locationCode": "IE",
+        "locationLogo": "/img/flags/ie.png",
+        "locationName": "Ireland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Eir"
+          }
+        ]
+      },
+      {
+        "locationCode": "IL",
+        "locationLogo": "/img/flags/il.png",
+        "locationName": "Israel",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Partner"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Hot Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Pelephone"
+          }
+        ]
+      },
+      {
+        "locationCode": "IT",
+        "locationLogo": "/img/flags/it.png",
+        "locationName": "Italy",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Iliad"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Wind"
+          }
+        ]
+      },
+      {
+        "locationCode": "JP",
+        "locationLogo": "/img/flags/jp.png",
+        "locationName": "Japan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "KDDI"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Rakuten Mobile"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "NTT docomo"
+          }
+        ]
+      },
+      {
+        "locationCode": "JO",
+        "locationLogo": "/img/flags/jo.png",
+        "locationName": "Jordan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Umniah"
+          }
+        ]
+      },
+      {
+        "locationCode": "KZ",
+        "locationLogo": "/img/flags/kz.png",
+        "locationName": "Kazakhstan",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2.kz"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "KE",
+        "locationLogo": "/img/flags/ke.png",
+        "locationName": "Kenya",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "XK",
+        "locationLogo": "/img/flags/xk.png",
+        "locationName": "Kosovo",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IPKO"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Vala"
+          }
+        ]
+      },
+      {
+        "locationCode": "KW",
+        "locationLogo": "/img/flags/kw.png",
+        "locationName": "Kuwait",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "KG",
+        "locationLogo": "/img/flags/kg.png",
+        "locationName": "Kyrgyzstan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "MegaCom"
+          }
+        ]
+      },
+      {
+        "locationCode": "LV",
+        "locationLogo": "/img/flags/lv.png",
+        "locationName": "Latvia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "LMT"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Bite"
+          }
+        ]
+      },
+      {
+        "locationCode": "LR",
+        "locationLogo": "/img/flags/lr.png",
+        "locationName": "Liberia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Lonestar Cell MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "LI",
+        "locationLogo": "/img/flags/li.png",
+        "locationName": "Liechtenstein",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "FL1"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "7acht"
+          }
+        ]
+      },
+      {
+        "locationCode": "LT",
+        "locationLogo": "/img/flags/lt.png",
+        "locationName": "Lithuania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "BITĖ"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          }
+        ]
+      },
+      {
+        "locationCode": "LU",
+        "locationLogo": "/img/flags/lu.png",
+        "locationName": "Luxembourg",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "POST"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tango"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MO",
+        "locationLogo": "/img/flags/mo.png",
+        "locationName": "Macao (China)",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "MG",
+        "locationLogo": "/img/flags/mg.png",
+        "locationName": "Madagascar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MW",
+        "locationLogo": "/img/flags/mw.png",
+        "locationName": "Malawi",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MY",
+        "locationLogo": "/img/flags/my.png",
+        "locationName": "Malaysia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Maxis"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "U Mobile"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "DiGi"
+          }
+        ]
+      },
+      {
+        "locationCode": "ML",
+        "locationLogo": "/img/flags/ml.png",
+        "locationName": "Mali",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "MT",
+        "locationLogo": "/img/flags/mt.png",
+        "locationName": "Malta",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "GO"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Melita"
+          }
+        ]
+      },
+      {
+        "locationCode": "MU",
+        "locationLogo": "/img/flags/mu.png",
+        "locationName": "Mauritius",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "my.t"
+          }
+        ]
+      },
+      {
+        "locationCode": "MX",
+        "locationLogo": "/img/flags/mx.png",
+        "locationName": "Mexico",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Telcel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "MD",
+        "locationLogo": "/img/flags/md.png",
+        "locationName": "Moldova",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Unité"
+          }
+        ]
+      },
+      {
+        "locationCode": "MC",
+        "locationLogo": "/img/flags/mc.png",
+        "locationName": "Monaco",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Monaco Telecom"
+          }
+        ]
+      },
+      {
+        "locationCode": "ME",
+        "locationLogo": "/img/flags/me.png",
+        "locationName": "Montenegro",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "m:tel CG"
+          }
+        ]
+      },
+      {
+        "locationCode": "MA",
+        "locationLogo": "/img/flags/ma.png",
+        "locationName": "Morocco",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "IAM"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "INWI"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Orange Morocco"
+          }
+        ]
+      },
+      {
+        "locationCode": "NL",
+        "locationLogo": "/img/flags/nl.png",
+        "locationName": "Netherlands",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "KPN"
+          }
+        ]
+      },
+      {
+        "locationCode": "NZ",
+        "locationLogo": "/img/flags/nz.png",
+        "locationName": "New Zealand",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Spark"
+          }
+        ]
+      },
+      {
+        "locationCode": "NI",
+        "locationLogo": "/img/flags/ni.png",
+        "locationName": "Nicaragua",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "NE",
+        "locationLogo": "/img/flags/ne.png",
+        "locationName": "Niger",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "3G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "NG",
+        "locationLogo": "/img/flags/ng.png",
+        "locationName": "Nigeria",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "MK",
+        "locationLogo": "/img/flags/mk.png",
+        "locationName": "North Macedonia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "vip"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telekom.mk"
+          }
+        ]
+      },
+      {
+        "locationCode": "NO",
+        "locationLogo": "/img/flags/no.png",
+        "locationName": "Norway",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "OM",
+        "locationLogo": "/img/flags/om.png",
+        "locationName": "Oman",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Omantel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "PK",
+        "locationLogo": "/img/flags/pk.png",
+        "locationName": "Pakistan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Jazz"
+          }
+        ]
+      },
+      {
+        "locationCode": "PA",
+        "locationLogo": "/img/flags/pa.png",
+        "locationName": "Panama",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "movistar"
+          }
+        ]
+      },
+      {
+        "locationCode": "PY",
+        "locationLogo": "/img/flags/py.png",
+        "locationName": "Paraguay",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Tigo"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "PE",
+        "locationLogo": "/img/flags/pe.png",
+        "locationName": "Peru",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Entel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "PH",
+        "locationLogo": "/img/flags/ph.png",
+        "locationName": "Philippines",
+        "operatorList": [
+          {
+            "networkType": "3G",
+            "operatorName": "Globe"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "SMART"
+          }
+        ]
+      },
+      {
+        "locationCode": "PL",
+        "locationLogo": "/img/flags/pl.png",
+        "locationName": "Poland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Play"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Plus"
+          }
+        ]
+      },
+      {
+        "locationCode": "PT",
+        "locationLogo": "/img/flags/pt.png",
+        "locationName": "Portugal",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "NOS"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MEO"
+          }
+        ]
+      },
+      {
+        "locationCode": "PR",
+        "locationLogo": "/img/flags/pr.png",
+        "locationName": "Puerto Rico",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "QA",
+        "locationLogo": "/img/flags/qa.png",
+        "locationName": "Qatar",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "ooredoo"
+          }
+        ]
+      },
+      {
+        "locationCode": "CG",
+        "locationLogo": "/img/flags/cg.png",
+        "locationName": "Republic of the Congo",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "RO",
+        "locationLogo": "/img/flags/ro.png",
+        "locationName": "Romania",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Digi.Mobil"
+          }
+        ]
+      },
+      {
+        "locationCode": "RU",
+        "locationLogo": "/img/flags/ru.png",
+        "locationName": "Russia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "SA",
+        "locationLogo": "/img/flags/sa.png",
+        "locationName": "Saudi Arabia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Mobily"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Zain"
+          }
+        ]
+      },
+      {
+        "locationCode": "SN",
+        "locationLogo": "/img/flags/sn.png",
+        "locationName": "Senegal",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          }
+        ]
+      },
+      {
+        "locationCode": "RS",
+        "locationLogo": "/img/flags/rs.png",
+        "locationName": "Serbia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "VIP"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTS"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "SC",
+        "locationLogo": "/img/flags/sc.png",
+        "locationName": "Seychelles",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "SG",
+        "locationLogo": "/img/flags/sg.png",
+        "locationName": "Singapore",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "StarHub"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "SingTel"
+          }
+        ]
+      },
+      {
+        "locationCode": "SK",
+        "locationLogo": "/img/flags/sk.png",
+        "locationName": "Slovakia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          }
+        ]
+      },
+      {
+        "locationCode": "SI",
+        "locationLogo": "/img/flags/si.png",
+        "locationName": "Slovenia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Mobitel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telemach"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "A1"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZA",
+        "locationLogo": "/img/flags/za.png",
+        "locationName": "South Africa",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Vodacom"
+          }
+        ]
+      },
+      {
+        "locationCode": "KR",
+        "locationLogo": "/img/flags/kr.png",
+        "locationName": "South Korea",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "SKTelecom"
+          }
+        ]
+      },
+      {
+        "locationCode": "ES",
+        "locationLogo": "/img/flags/es.png",
+        "locationName": "Spain",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Yoigo"
+          }
+        ]
+      },
+      {
+        "locationCode": "LK",
+        "locationLogo": "/img/flags/lk.png",
+        "locationName": "Sri Lanka",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Mobitel"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Etisalat"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Dialog"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "SE",
+        "locationLogo": "/img/flags/se.png",
+        "locationName": "Sweden",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Tele2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telia"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Telenor"
+          }
+        ]
+      },
+      {
+        "locationCode": "CH",
+        "locationLogo": "/img/flags/ch.png",
+        "locationName": "Switzerland",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Sunrise"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Salt"
+          }
+        ]
+      },
+      {
+        "locationCode": "TW",
+        "locationLogo": "/img/flags/tw.png",
+        "locationName": "Taiwan (China)",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Chunghwa"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "FarEasTone"
+          }
+        ]
+      },
+      {
+        "locationCode": "TZ",
+        "locationLogo": "/img/flags/tz.png",
+        "locationName": "Tanzania",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Airtel"
+          }
+        ]
+      },
+      {
+        "locationCode": "TH",
+        "locationLogo": "/img/flags/th.png",
+        "locationName": "Thailand",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "TrueMove H"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "CAT"
+          }
+        ]
+      },
+      {
+        "locationCode": "TN",
+        "locationLogo": "/img/flags/tn.png",
+        "locationName": "Tunisia",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Orange"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "OOREDOO TN"
+          }
+        ]
+      },
+      {
+        "locationCode": "TR",
+        "locationLogo": "/img/flags/tr.png",
+        "locationName": "Turkey",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Türk Telekom"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Turkcell"
+          }
+        ]
+      },
+      {
+        "locationCode": "UG",
+        "locationLogo": "/img/flags/ug.png",
+        "locationName": "Uganda",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      },
+      {
+        "locationCode": "UA",
+        "locationLogo": "/img/flags/ua.png",
+        "locationName": "Ukraine",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "lifecell"
+          },
+          {
+            "networkType": "4G",
+            "operatorName": "Kyivstar"
+          }
+        ]
+      },
+      {
+        "locationCode": "AE",
+        "locationLogo": "/img/flags/ae.png",
+        "locationName": "United Arab Emirates",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Etisalat"
+          }
+        ]
+      },
+      {
+        "locationCode": "GB",
+        "locationLogo": "/img/flags/gb.png",
+        "locationName": "United Kingdom",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Vodafone"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "O2"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "3"
+          }
+        ]
+      },
+      {
+        "locationCode": "US",
+        "locationLogo": "/img/flags/us.png",
+        "locationName": "United States",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Verizon"
+          }
+        ]
+      },
+      {
+        "locationCode": "UY",
+        "locationLogo": "/img/flags/uy.png",
+        "locationName": "Uruguay",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Antel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Movistar"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "Claro"
+          }
+        ]
+      },
+      {
+        "locationCode": "UZ",
+        "locationLogo": "/img/flags/uz.png",
+        "locationName": "Uzbekistan",
+        "operatorList": [
+          {
+            "networkType": "4G",
+            "operatorName": "Beeline"
+          }
+        ]
+      },
+      {
+        "locationCode": "ZM",
+        "locationLogo": "/img/flags/zm.png",
+        "locationName": "Zambia",
+        "operatorList": [
+          {
+            "networkType": "5G",
+            "operatorName": "Airtel"
+          },
+          {
+            "networkType": "5G",
+            "operatorName": "MTN"
+          }
+        ]
+      }
+    ]
+  }
+]

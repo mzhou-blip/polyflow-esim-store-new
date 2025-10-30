@@ -1,65 +1,85 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { storefrontApiRequest, PRODUCT_BY_HANDLE_QUERY, type ShopifyProduct } from "@/lib/shopify";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShoppingCart, ArrowLeft, Loader2, Globe } from "lucide-react";
+import { Loader2, ArrowLeft } from "lucide-react";
+import { getProducts, formatPrice, formatDataSize, formatDuration, getBestNetworkType, getFlagUrl, getShopifyHandle } from "@/lib/productDataUtils";
+import { storefrontApiRequest, PRODUCT_BY_HANDLE_QUERY, type ShopifyProduct } from "@/lib/shopify";
 import { useCartStore } from "@/stores/cartStore";
 import { toast } from "sonner";
+import type { Product } from "@/types/product";
 
 export default function ProductDetail() {
-  const { handle } = useParams();
+  const { productCode } = useParams<{ productCode: string }>();
   const navigate = useNavigate();
-  const addItem = useCartStore(state => state.addItem);
-  const [product, setProduct] = useState<any>(null);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [shopifyProduct, setShopifyProduct] = useState<ShopifyProduct | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedVariant, setSelectedVariant] = useState<any>(null);
+  const addItem = useCartStore(state => state.addItem);
 
   useEffect(() => {
-    const fetchProduct = async () => {
-      if (!handle) return;
+    const loadProduct = async () => {
+      if (!productCode) return;
       
-      setLoading(true);
+      const products = getProducts();
+      const jsonProduct = products.find(p => p.code === productCode);
+      
+      if (!jsonProduct) {
+        navigate('/');
+        return;
+      }
+      
+      setProduct(jsonProduct);
+      
+      const handle = getShopifyHandle(jsonProduct.name);
+      
       try {
         const data = await storefrontApiRequest(PRODUCT_BY_HANDLE_QUERY, { handle });
-        const productData = data.data.productByHandle;
-        
-        if (productData) {
-          setProduct(productData);
-          setSelectedVariant(productData.variants.edges[0]?.node);
+        if (data?.data?.productByHandle) {
+          setShopifyProduct({ node: data.data.productByHandle });
         }
       } catch (error) {
-        console.error('Error fetching product:', error);
-        toast.error("Failed to load product");
-      } finally {
-        setLoading(false);
+        console.error('Error loading Shopify product:', error);
       }
+      
+      setLoading(false);
     };
-
-    fetchProduct();
-  }, [handle]);
+    
+    loadProduct();
+  }, [productCode, navigate]);
 
   const handleAddToCart = () => {
-    if (!product || !selectedVariant) return;
-
+    if (!product || !shopifyProduct) {
+      toast.error("Unable to add to cart", {
+        description: "Product information is incomplete"
+      });
+      return;
+    }
+    
+    const variant = shopifyProduct.node.variants.edges[0]?.node;
+    if (!variant) {
+      toast.error("Product unavailable");
+      return;
+    }
+    
     const cartItem = {
-      product: { node: product },
-      variantId: selectedVariant.id,
-      variantTitle: selectedVariant.title,
-      price: selectedVariant.price,
+      product: shopifyProduct,
+      variantId: variant.id,
+      variantTitle: variant.title,
+      price: variant.price,
       quantity: 1,
-      selectedOptions: selectedVariant.selectedOptions || []
+      selectedOptions: variant.selectedOptions || []
     };
     
     addItem(cartItem);
     toast.success("Added to cart!", {
-      description: product.title,
+      description: `${product.name} has been added to your cart`
     });
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
@@ -67,91 +87,114 @@ export default function ProductDetail() {
 
   if (!product) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4">Product not found</h1>
-          <Button onClick={() => navigate('/')}>
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Home
-          </Button>
-        </div>
+      <div className="container py-16 text-center">
+        <h1 className="text-2xl font-bold mb-4">Product not found</h1>
+        <Button onClick={() => navigate('/')}>
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back to Home
+        </Button>
       </div>
     );
   }
 
-  const imageUrl = product.images.edges[0]?.node.url;
-  const price = parseFloat(selectedVariant?.price.amount || "0");
-  const currencyCode = selectedVariant?.price.currencyCode || "USD";
+  const bestNetwork = getBestNetworkType(product.locationNetworkList);
+  const isDailyPlan = product.duration.amount === 1;
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
-      <div className="container mx-auto px-4 py-8">
-        <Button 
-          variant="ghost" 
-          onClick={() => navigate('/')}
-          className="mb-6"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Products
-        </Button>
-
-        <div className="grid md:grid-cols-2 gap-8 max-w-6xl mx-auto">
-          <div className="aspect-square rounded-2xl overflow-hidden bg-gradient-accent">
-            {imageUrl ? (
-              <img
-                src={imageUrl}
-                alt={product.title}
-                className="w-full h-full object-cover"
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-background sticky top-0 z-10">
+        <div className="container py-4">
+          <Button variant="ghost" onClick={() => navigate(-1)}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+        </div>
+      </div>
+      
+      <div className="container py-8">
+        <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <img 
+                src={getFlagUrl(product.locationNetworkList[0].locationCode)}
+                alt={product.locationNetworkList[0].locationName}
+                className="w-12 h-12 rounded-full object-cover"
               />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <Globe className="w-32 h-32 text-primary/20" />
+              <h1 className="text-3xl font-bold">{product.name}</h1>
+            </div>
+            
+            <div className="flex flex-wrap gap-2 mb-6">
+              {product.locationNetworkList.map(location => (
+                <Badge key={location.locationCode} variant="secondary" className="gap-1">
+                  <img src={getFlagUrl(location.locationCode)} className="w-4 h-4" alt="" />
+                  {location.locationName}
+                </Badge>
+              ))}
+            </div>
+            
+            <div className="space-y-4 mb-6">
+              <div className="border rounded-lg p-4">
+                <h3 className="font-semibold text-sm text-muted-foreground mb-1">Data Allowance</h3>
+                <p className="text-2xl font-bold">{formatDataSize(product.dataBytes)}</p>
               </div>
-            )}
-          </div>
-
-          <div className="flex flex-col justify-center">
-            <Badge className="bg-secondary text-secondary-foreground w-fit mb-4 text-lg px-4 py-2">
-              {currencyCode} ${price.toFixed(2)}
-            </Badge>
+              
+              <div className="border rounded-lg p-4">
+                <h3 className="font-semibold text-sm text-muted-foreground mb-1">Validity Period</h3>
+                <p className="text-2xl font-bold">{formatDuration(product.duration)}</p>
+              </div>
+              
+              <div className="border rounded-lg p-4">
+                <h3 className="font-semibold text-sm text-muted-foreground mb-1">Network Type</h3>
+                <p className="text-2xl font-bold">{bestNetwork}</p>
+              </div>
+            </div>
             
-            <h1 className="text-4xl font-bold mb-4 bg-gradient-primary bg-clip-text text-transparent">
-              {product.title}
-            </h1>
-            
-            {product.description && (
-              <p className="text-lg text-muted-foreground mb-6">
-                {product.description}
+            <div className="bg-accent p-6 rounded-lg">
+              <p className="text-sm text-muted-foreground mb-2">Total Price</p>
+              <p className="text-3xl font-bold text-primary mb-4">
+                USD ${formatPrice(product.price)}
+                {isDailyPlan && <span className="text-lg"> / Day</span>}
               </p>
-            )}
-
-            {product.variants.edges.length > 1 && (
-              <div className="mb-6">
-                <h3 className="font-semibold mb-3">Select Option:</h3>
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.edges.map(({ node }: any) => (
-                    <Button
-                      key={node.id}
-                      variant={selectedVariant?.id === node.id ? "default" : "outline"}
-                      onClick={() => setSelectedVariant(node)}
-                      className={selectedVariant?.id === node.id ? "bg-gradient-primary" : ""}
-                    >
-                      {node.title}
-                    </Button>
-                  ))}
+              <Button 
+                size="lg" 
+                className="w-full" 
+                onClick={handleAddToCart}
+                disabled={!shopifyProduct}
+              >
+                {shopifyProduct ? 'Add to Cart' : 'Unavailable in Store'}
+              </Button>
+              {!shopifyProduct && (
+                <p className="text-xs text-muted-foreground text-center mt-2">
+                  This product needs to be added to your Shopify store
+                </p>
+              )}
+            </div>
+          </div>
+          
+          <div>
+            <h2 className="text-2xl font-bold mb-4">Network Coverage</h2>
+            <div className="space-y-6">
+              {product.locationNetworkList.map(location => (
+                <div key={location.locationCode} className="border rounded-lg p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <img 
+                      src={getFlagUrl(location.locationCode)} 
+                      className="w-6 h-6 rounded"
+                      alt=""
+                    />
+                    <h3 className="font-semibold">{location.locationName}</h3>
+                  </div>
+                  <div className="space-y-2">
+                    {location.operatorList.map((operator, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <Badge variant="outline">{operator.networkType}</Badge>
+                        <span className="text-sm">{operator.operatorName}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-
-            <Button 
-              size="lg"
-              className="w-full bg-gradient-primary hover:opacity-90 text-lg font-bold py-6"
-              onClick={handleAddToCart}
-              disabled={!selectedVariant?.availableForSale}
-            >
-              <ShoppingCart className="w-5 h-5 mr-2" />
-              {selectedVariant?.availableForSale ? 'Add to Cart' : 'Out of Stock'}
-            </Button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
