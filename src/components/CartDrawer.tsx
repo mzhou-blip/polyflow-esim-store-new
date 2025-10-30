@@ -147,7 +147,7 @@ export const CartDrawer = () => {
                 
                 <Button 
                   onClick={handleCheckout}
-                  className="w-full bg-gradient-primary hover:opacity-90" 
+                  className="w-full bg-primary text-primary-foreground hover:bg-primary/90" 
                   size="lg"
                   disabled={items.length === 0}
                 >

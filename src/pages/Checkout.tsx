@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, ShoppingBag, CheckCircle, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { Header } from '@/components/Header';
 
 export default function Checkout() {
   const navigate = useNavigate();
@@ -76,8 +77,10 @@ export default function Checkout() {
 
   if (orderComplete && orderId) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-background via-background to-secondary/20 py-12 px-4">
-        <div className="max-w-2xl mx-auto">
+      <div className="min-h-screen bg-background">
+        <Header />
+        <div className="bg-gradient-to-br from-background via-background to-secondary/20 py-12 px-4">
+          <div className="max-w-2xl mx-auto">
           <Card className="border-2 border-primary/20">
             <CardHeader className="text-center space-y-4">
               <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
@@ -117,7 +120,7 @@ export default function Checkout() {
             <CardFooter className="flex flex-col gap-2">
               <Button
                 onClick={() => navigate(`/order/${orderId}`)}
-                className="w-full bg-gradient-primary hover:opacity-90"
+                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
                 size="lg"
               >
                 View Order Details
@@ -132,13 +135,16 @@ export default function Checkout() {
             </CardFooter>
           </Card>
         </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-secondary/20 py-12 px-4">
-      <div className="max-w-4xl mx-auto">
+    <div className="min-h-screen bg-background">
+      <Header />
+      <div className="bg-gradient-to-br from-background via-background to-secondary/20 py-12 px-4">
+        <div className="max-w-4xl mx-auto">
         <div className="mb-6">
           <h1 className="text-3xl font-bold mb-2">Checkout</h1>
           <div className="flex items-center gap-2">
@@ -241,7 +247,7 @@ export default function Checkout() {
                 <Button
                   onClick={handleCompleteOrder}
                   disabled={isProcessing}
-                  className="w-full bg-gradient-primary hover:opacity-90"
+                  className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
                   size="lg"
                 >
                   {isProcessing ? (
@@ -257,6 +263,7 @@ export default function Checkout() {
             </Card>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/ProductCard";
 import { getProducts, getProductsByRegionKey, categorizeProductType, getFlagUrl, getRegionDisplayName } from "@/lib/productDataUtils";
 import type { Product, RegionGroup } from "@/types/product";
+import { Header } from "@/components/Header";
 
 export default function RegionProducts() {
   const { regionKey } = useParams<{ regionKey: string }>();
@@ -61,7 +62,8 @@ export default function RegionProducts() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-background sticky top-0 z-10">
+      <Header />
+      <div className="border-b bg-background">
         <div className="container py-4">
           <Button variant="ghost" onClick={() => navigate('/')}>
             ← Back to destinations

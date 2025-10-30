@@ -8,6 +8,7 @@ import { storefrontApiRequest, PRODUCT_BY_HANDLE_QUERY, type ShopifyProduct } fr
 import { useCartStore } from "@/stores/cartStore";
 import { toast } from "sonner";
 import type { Product } from "@/types/product";
+import { Header } from "@/components/Header";
 
 export default function ProductDetail() {
   const { productCode } = useParams<{ productCode: string }>();
@@ -102,7 +103,8 @@ export default function ProductDetail() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b bg-background sticky top-0 z-10">
+      <Header />
+      <div className="border-b bg-background">
         <div className="container py-4">
           <Button variant="ghost" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-4 h-4 mr-2" />
