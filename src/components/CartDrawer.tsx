@@ -42,23 +42,9 @@ export const CartDrawer = () => {
       return;
     }
     
-    // Proceed with checkout if authenticated
-    try {
-      await createCheckout();
-      const url = useCartStore.getState().checkoutUrl;
-      if (url) {
-        // Add customer email to Shopify checkout URL
-        const checkoutUrl = new URL(url);
-        checkoutUrl.searchParams.set('checkout[email]', user.email || '');
-        window.open(checkoutUrl.toString(), '_blank');
-        setIsOpen(false);
-      }
-    } catch (error) {
-      console.error('Checkout failed:', error);
-      toast.error('Checkout failed', {
-        description: 'Please try again or contact support'
-      });
-    }
+    // Navigate to test checkout page
+    setIsOpen(false);
+    navigate('/checkout');
   };
 
   return (
@@ -163,19 +149,9 @@ export const CartDrawer = () => {
                   onClick={handleCheckout}
                   className="w-full bg-gradient-primary hover:opacity-90" 
                   size="lg"
-                  disabled={items.length === 0 || isLoading}
+                  disabled={items.length === 0}
                 >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Creating Checkout...
-                    </>
-                  ) : (
-                    <>
-                      <ExternalLink className="w-4 h-4 mr-2" />
-                      Checkout with Shopify
-                    </>
-                  )}
+                  Proceed to Checkout
                 </Button>
               </div>
             </>
