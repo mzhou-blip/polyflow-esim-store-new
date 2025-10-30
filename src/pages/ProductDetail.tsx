@@ -67,6 +67,7 @@ export default function ProductDetail() {
       product: shopifyProduct,
       variantId: variant.id,
       variantTitle: variant.title,
+      variantSku: variant.sku || '',
       price: variant.price,
       quantity: 1,
       selectedOptions: variant.selectedOptions || []

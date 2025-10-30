@@ -1,8 +1,10 @@
 import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { CartDrawer } from "@/components/CartDrawer";
 import { useAuth } from "@/hooks/useAuth";
-import { User } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { User, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +19,15 @@ import roamLogo from "@/assets/roam-logo.png";
 export const Header = () => {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      supabase
+        .rpc('has_role', { _user_id: user.id, _role: 'admin' })
+        .then(({ data }) => setIsAdmin(data || false));
+    }
+  }, [user]);
 
   return (
     <header className="sticky top-0 z-50 bg-background border-b border-border">
@@ -55,6 +66,15 @@ export const Header = () => {
                 <DropdownMenuItem onClick={() => navigate('/orders')}>
                   Orders
                 </DropdownMenuItem>
+                {isAdmin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => navigate('/admin/upload')}>
+                      <Settings className="h-4 w-4 mr-2" />
+                      Admin: Upload Products
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => signOut()}>
                   Sign Out

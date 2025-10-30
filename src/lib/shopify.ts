@@ -32,6 +32,7 @@ export interface ShopifyProduct {
         node: {
           id: string;
           title: string;
+          sku: string;
           price: {
             amount: string;
             currencyCode: string;
@@ -48,6 +49,36 @@ export interface ShopifyProduct {
       name: string;
       values: string[];
     }>;
+    roamCode?: {
+      value: string;
+    };
+    regionCodes?: {
+      value: string;
+    };
+    dataBytes?: {
+      value: string;
+    };
+    dataDisplay?: {
+      value: string;
+    };
+    durationAmount?: {
+      value: string;
+    };
+    durationUnit?: {
+      value: string;
+    };
+    durationDisplay?: {
+      value: string;
+    };
+    networkCoverage?: {
+      value: string;
+    };
+    networkType?: {
+      value: string;
+    };
+    activationMethod?: {
+      value: string;
+    };
   };
 }
 
@@ -114,6 +145,7 @@ export const PRODUCTS_QUERY = `
               node {
                 id
                 title
+                sku
                 price {
                   amount
                   currencyCode
@@ -129,6 +161,36 @@ export const PRODUCTS_QUERY = `
           options {
             name
             values
+          }
+          roamCode: metafield(namespace: "roam", key: "product_code") {
+            value
+          }
+          regionCodes: metafield(namespace: "roam", key: "region_codes") {
+            value
+          }
+          dataBytes: metafield(namespace: "roam", key: "data_bytes") {
+            value
+          }
+          dataDisplay: metafield(namespace: "roam", key: "data_display") {
+            value
+          }
+          durationAmount: metafield(namespace: "roam", key: "duration_amount") {
+            value
+          }
+          durationUnit: metafield(namespace: "roam", key: "duration_unit") {
+            value
+          }
+          durationDisplay: metafield(namespace: "roam", key: "duration_display") {
+            value
+          }
+          networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
+            value
+          }
+          networkType: metafield(namespace: "roam", key: "network_type") {
+            value
+          }
+          activationMethod: metafield(namespace: "roam", key: "activation_method") {
+            value
           }
         }
       }

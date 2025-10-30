@@ -48,37 +48,27 @@ serve(async (req) => {
     
     console.log('Order fetched:', order.shopify_order_number)
     
-    // 2. Map order items to Roam products
-    const products = await Promise.all(
-      order.items.map(async (item: any) => {
-        const { data: mapping, error: mappingError } = await supabase
-          .from('product_roam_mappings')
-          .select('roam_product_code, expected_price')
-          .eq('shopify_product_id', item.product_id)
-          .maybeSingle()
-        
-        if (mappingError) {
-          console.error('❌ Mapping error for product:', item.product_id, mappingError)
-          throw new Error(`Failed to get product mapping: ${mappingError.message}`)
-        }
-        
-        if (!mapping) {
-          console.error(`❌ No mapping found for product: ${item.product_title} (ID: ${item.product_id})`)
-          throw new Error(
-            `Product "${item.product_title}" is not configured. ` +
-            `Please sync products in the admin panel at /admin/sync`
-          )
-        }
-        
-        console.log('✅ Product mapped:', item.product_title, '->', mapping.roam_product_code)
-        
-        return {
-          productCode: mapping.roam_product_code,
-          quantity: item.quantity,
-          expectedPrice: mapping.expected_price
-        }
-      })
-    )
+    // 2. Extract Roam product codes from order items (from variant SKU)
+    const products = order.items.map((item: any) => {
+      // The variant SKU should contain the Roam product code (set during upload)
+      const roamProductCode = item.variant_sku
+      
+      if (!roamProductCode) {
+        console.error(`❌ No SKU found for product: ${item.product_title} (variant: ${item.variant_title})`)
+        throw new Error(
+          `Product "${item.product_title}" is missing a SKU. ` +
+          `Please ensure products are uploaded via /admin/upload with proper SKU configuration.`
+        )
+      }
+      
+      console.log('✅ Product mapped:', item.product_title, '->', roamProductCode)
+      
+      return {
+        productCode: roamProductCode,
+        quantity: item.quantity,
+        expectedPrice: Math.round(parseFloat(item.price) * 100) // Convert to cents
+      }
+    })
     
     console.log('All products mapped, calling Roam API...')
     

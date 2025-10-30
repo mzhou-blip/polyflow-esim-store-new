@@ -6,6 +6,7 @@ export interface CartItem {
   product: ShopifyProduct;
   variantId: string;
   variantTitle: string;
+  variantSku: string;
   price: {
     amount: string;
     currencyCode: string;
@@ -25,6 +26,7 @@ interface CartItemDB {
   shopify_variant_id: string;
   product_title: string;
   variant_title: string | null;
+  variant_sku: string | null;
   price_amount: number;
   price_currency: string;
   quantity: number;
@@ -142,6 +144,7 @@ export const useCartStore = create<CartStore>()(
             shopify_variant_id: item.variantId,
             product_title: item.product.node.title,
             variant_title: item.variantTitle,
+            variant_sku: item.variantSku,
             price_amount: parseFloat(item.price.amount),
             price_currency: item.price.currencyCode,
             quantity: item.quantity,
@@ -174,6 +177,7 @@ export const useCartStore = create<CartStore>()(
             product: item.product_data,
             variantId: item.shopify_variant_id,
             variantTitle: item.variant_title || '',
+            variantSku: item.variant_sku || '',
             price: {
               amount: item.price_amount.toString(),
               currencyCode: item.price_currency
