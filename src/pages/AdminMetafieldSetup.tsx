@@ -32,9 +32,9 @@ export default function AdminMetafieldSetup() {
       if (error) throw error;
       
       const productList: ProductUpdate[] = data.products.map((p: any) => ({
-        id: p.id,
-        title: p.title,
-        sku: p.variants?.edges?.[0]?.node?.sku || '',
+        id: p.node.id.replace('gid://shopify/Product/', ''),
+        title: p.node.title,
+        sku: p.node.variants?.edges?.[0]?.node?.sku || '',
         status: 'pending' as const
       })).filter((p: ProductUpdate) => p.sku); // Only include products with SKUs
       
