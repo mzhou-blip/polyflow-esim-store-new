@@ -57,7 +57,7 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
           
           <div className="flex-1 min-w-0">
             <h3 className="font-semibold text-lg mb-1 line-clamp-1">
-              {coverage[0]?.locationName || product.node.title}
+              {product.node.title}
             </h3>
             
             <p className="text-sm font-medium text-foreground mb-1">
