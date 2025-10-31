@@ -1,0 +1,103 @@
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+const SHOPIFY_API_VERSION = '2025-07';
+const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN');
+const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN');
+
+serve(async (req) => {
+  // Handle CORS preflight requests
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const { productId, metafields } = await req.json();
+
+    console.log('Updating metafields for product:', productId);
+
+    // Build GraphQL mutation for metafields
+    const mutation = `
+      mutation productUpdate($input: ProductInput!) {
+        productUpdate(input: $input) {
+          product {
+            id
+            metafields(first: 20) {
+              edges {
+                node {
+                  namespace
+                  key
+                  value
+                }
+              }
+            }
+          }
+          userErrors {
+            field
+            message
+          }
+        }
+      }
+    `;
+
+    const variables = {
+      input: {
+        id: productId.startsWith('gid://') ? productId : `gid://shopify/Product/${productId}`,
+        metafields: metafields.map((mf: any) => ({
+          namespace: mf.namespace,
+          key: mf.key,
+          value: mf.value,
+          type: mf.type
+        }))
+      }
+    };
+
+    const response = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+        },
+        body: JSON.stringify({ query: mutation, variables })
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('Shopify API error:', response.status, errorText);
+      throw new Error(`HTTP ${response.status}: ${errorText}`);
+    }
+
+    const data = await response.json();
+
+    if (data.errors) {
+      console.error('GraphQL errors:', data.errors);
+      throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+    }
+
+    if (data.data.productUpdate.userErrors.length > 0) {
+      console.error('User errors:', data.data.productUpdate.userErrors);
+      throw new Error(`User errors: ${JSON.stringify(data.data.productUpdate.userErrors)}`);
+    }
+
+    console.log('Successfully updated metafields for product:', productId);
+
+    return new Response(JSON.stringify({ success: true, data: data.data }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+
+  } catch (error) {
+    console.error('Error updating metafields:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    return new Response(JSON.stringify({ error: message }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+  }
+});
