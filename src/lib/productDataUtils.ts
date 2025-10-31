@@ -115,30 +115,65 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
   const regionMap = new Map<string, RegionGroup>();
   
   products.forEach((product, index) => {
+    const tags = product.node.tags || [];
     const regionCodes = getRegionCodes(product);
-    const roamCode = product.node.roamCode?.value || product.node.variants.edges[0]?.node.sku || '';
     const coverage = getNetworkCoverage(product);
-    const dataBytes = getDataBytes(product);
-    const duration = getDuration(product);
     
-    if (index < 2) {
+    // PRIORITY 1: Use tags for classification (most reliable)
+    const isMultiRegionByTag = tags.includes('region:multi');
+    const isSingleRegionByTag = tags.includes('region:single');
+    
+    // Extract country tags for grouping
+    const countryTags = tags.filter(t => t.startsWith('country:')).map(t => t.replace('country:', ''));
+    
+    // Determine if multi-region
+    let isMultiRegion = false;
+    if (tags.length > 0 && (isMultiRegionByTag || isSingleRegionByTag)) {
+      isMultiRegion = isMultiRegionByTag;
+    } else {
+      // Fallback: check by product title or region codes
+      const title = product.node.title.toUpperCase();
+      if (title.includes('GLOBAL') || title.includes('AFRICA') || title.includes('ASIA') || title.includes('EUROPE')) {
+        isMultiRegion = true;
+      } else {
+        isMultiRegion = regionCodes.length > 1 || coverage.length > 1;
+      }
+    }
+    
+    // Determine region key (used for grouping and navigation)
+    let regionKey: string;
+    if (countryTags.length > 0) {
+      // Use the country tag as the region key
+      regionKey = countryTags[0];
+    } else {
+      // Fallback: derive from product title or region codes
+      const title = product.node.title.toUpperCase();
+      if (title.includes('GLOBAL')) {
+        regionKey = 'GLOBAL';
+      } else if (title.includes('AFRICA')) {
+        regionKey = 'AFRICA';
+      } else if (title.includes('ASIA')) {
+        regionKey = 'ASIA';
+      } else if (title.includes('EUROPE')) {
+        regionKey = 'EUROPE';
+      } else if (regionCodes.length > 0) {
+        regionKey = regionCodes[0];
+      } else {
+        regionKey = 'UNKNOWN';
+      }
+    }
+    
+    if (index < 3) {
       console.group(`🔄 Processing: ${product.node.title}`);
-      console.log('Region Codes:', regionCodes.length > 0 ? regionCodes.join(', ') : '❌ None');
-      console.log('Roam Code:', roamCode || '❌ Missing');
-      console.log('Coverage Locations:', coverage.length > 0 ? coverage.length : '❌ None');
-      console.log('Data Size:', dataBytes > 0 ? formatDataSize(dataBytes) : '❌ 0 bytes');
-      console.log('Duration:', `${duration.amount} ${duration.unit}`);
+      console.log('Region Key:', regionKey);
+      console.log('Multi-region:', isMultiRegion);
+      console.log('Tags:', tags.join(', '));
+      console.log('Region Codes:', regionCodes.join(', '));
       console.groupEnd();
     }
     
-    // Use first part of SKU as region key, or use 'ALL' as fallback
-    const regionKey = roamCode.split('-')[0] || 'ALL';
-    
     if (!regionMap.has(regionKey)) {
-      const coverage = getNetworkCoverage(product);
-      const price = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100; // Convert to cents
-      
-      // Use primary flag only if regionCodes exist
+      const price = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
       const primaryFlag = regionCodes.length > 0 ? getPrimaryFlag(product) : '';
       
       regionMap.set(regionKey, {
@@ -147,11 +182,11 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
         primaryFlag,
         regionCodes: regionCodes.length > 0 ? regionCodes : [regionKey],
         coverage,
-        products: [] as any[], // Will hold ShopifyProduct instead of Product
+        products: [] as any[],
         productCount: 0,
         minPrice: price,
-        isMultiRegion: regionCodes.length > 1,
-        countryCount: Math.max(regionCodes.length, 1)
+        isMultiRegion,
+        countryCount: isMultiRegion ? coverage.length : 1
       });
     }
     

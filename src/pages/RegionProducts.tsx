@@ -18,52 +18,98 @@ export default function RegionProducts() {
   const [unlimitedProducts, setUnlimitedProducts] = useState<ShopifyProduct[]>([]);
   const [dataOnlyProducts, setDataOnlyProducts] = useState<ShopifyProduct[]>([]);
   const [fullPackageProducts, setFullPackageProducts] = useState<ShopifyProduct[]>([]);
+  const [regionalPackages, setRegionalPackages] = useState<ShopifyProduct[]>([]);
 
   useEffect(() => {
     if (!regionKey || !shopifyProducts) return;
     
-    // Filter products by region key (from SKU or roamCode)
-    const regionProducts = shopifyProducts.filter(p => {
-      const roamCode = p.node.roamCode?.value || p.node.variants.edges[0]?.node.sku || '';
-      return roamCode.startsWith(regionKey + '-');
+    console.log('🔍 Filtering products for region:', regionKey);
+    console.log('📦 Total products available:', shopifyProducts.length);
+    
+    // STRATEGY 1: Filter products that have this as their PRIMARY country
+    const primaryProducts = shopifyProducts.filter(p => {
+      const tags = p.node.tags || [];
+      const hasCountryTag = tags.includes(`country:${regionKey}`);
+      
+      // Fallback to metafield check if tags aren't set yet
+      if (!hasCountryTag) {
+        const regionCodes = getRegionCodes(p);
+        return regionCodes.length === 1 && regionCodes[0] === regionKey;
+      }
+      
+      return hasCountryTag;
     });
     
-    if (regionProducts.length === 0) {
+    // STRATEGY 2: Filter products that ALSO include this country
+    const regionalProducts = shopifyProducts.filter(p => {
+      const tags = p.node.tags || [];
+      const hasAlsoAvailableTag = tags.includes(`also-available-in:${regionKey}`);
+      
+      // Fallback to metafield check if tags aren't set yet
+      if (!hasAlsoAvailableTag) {
+        const regionCodes = getRegionCodes(p);
+        return regionCodes.length > 1 && regionCodes.includes(regionKey);
+      }
+      
+      return hasAlsoAvailableTag;
+    });
+    
+    console.log('✅ Primary products found:', primaryProducts.length);
+    console.log('✅ Regional packages found:', regionalProducts.length);
+    
+    const allProducts = [...primaryProducts, ...regionalProducts];
+    
+    if (allProducts.length === 0) {
       navigate('/');
       return;
     }
     
-    const firstProduct = regionProducts[0];
+    const firstProduct = allProducts[0];
     const regionCodes = getRegionCodes(firstProduct);
     const coverage = getNetworkCoverage(firstProduct);
     
     setRegionData({
       regionKey,
       displayName: getRegionDisplayName(firstProduct),
-      primaryFlag: getFlagUrl(regionCodes[0]),
+      primaryFlag: getFlagUrl(regionCodes[0] || regionKey),
       regionCodes,
       coverage,
-      products: regionProducts as any,
-      productCount: regionProducts.length,
-      minPrice: Math.min(...regionProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)),
+      products: allProducts as any,
+      productCount: allProducts.length,
+      minPrice: Math.min(...allProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)),
       isMultiRegion: regionCodes.length > 1,
       countryCount: regionCodes.length
     });
     
-    const unlimited: ShopifyProduct[] = [];
-    const dataOnly: ShopifyProduct[] = [];
-    const fullPackage: ShopifyProduct[] = [];
+    // Categorize PRIMARY products
+    const primaryUnlimited: ShopifyProduct[] = [];
+    const primaryDataOnly: ShopifyProduct[] = [];
+    const primaryFullPackage: ShopifyProduct[] = [];
     
-    regionProducts.forEach(product => {
+    primaryProducts.forEach(product => {
       const type = categorizeProductType(product);
-      if (type === 'unlimited') unlimited.push(product);
-      else if (type === 'calling-sms-data') fullPackage.push(product);
-      else dataOnly.push(product);
+      if (type === 'unlimited') primaryUnlimited.push(product);
+      else if (type === 'calling-sms-data') primaryFullPackage.push(product);
+      else primaryDataOnly.push(product);
     });
     
-    setUnlimitedProducts(unlimited);
-    setDataOnlyProducts(dataOnly);
-    setFullPackageProducts(fullPackage);
+    // Categorize REGIONAL products
+    const regionalUnlimited: ShopifyProduct[] = [];
+    const regionalDataOnly: ShopifyProduct[] = [];
+    const regionalFullPackage: ShopifyProduct[] = [];
+    
+    regionalProducts.forEach(product => {
+      const type = categorizeProductType(product);
+      if (type === 'unlimited') regionalUnlimited.push(product);
+      else if (type === 'calling-sms-data') regionalFullPackage.push(product);
+      else regionalDataOnly.push(product);
+    });
+    
+    setUnlimitedProducts([...primaryUnlimited, ...regionalUnlimited]);
+    setDataOnlyProducts([...primaryDataOnly, ...regionalDataOnly]);
+    setFullPackageProducts([...primaryFullPackage, ...regionalFullPackage]);
+    setRegionalPackages(regionalProducts);
+    
   }, [regionKey, shopifyProducts, navigate]);
 
   if (isLoading) {
@@ -174,6 +220,29 @@ export default function RegionProducts() {
                 key={product.node.id} 
                 product={product}
                 variant={index % 2 === 0 ? 'default' : 'accent'}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      
+      {regionalPackages.length > 0 && (
+        <section className="container py-8 bg-accent/10">
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold mb-2">
+              Regional Packages Available in {regionData.displayName}
+            </h2>
+            <p className="text-muted-foreground">
+              Multi-country packages that include {regionData.displayName} coverage
+            </p>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {regionalPackages.map((product) => (
+              <ProductCard 
+                key={product.node.id} 
+                product={product}
+                variant="accent"
               />
             ))}
           </div>

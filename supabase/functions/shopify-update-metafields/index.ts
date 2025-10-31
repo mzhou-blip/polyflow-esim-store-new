@@ -61,9 +61,10 @@ serve(async (req) => {
   }
 
   try {
-    const { productId, metafields } = await req.json();
+    const { productId, metafields, tags } = await req.json();
 
     console.log('Updating metafields for product:', productId);
+    console.log('Tags to update:', tags?.length || 0);
 
     if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
       console.error('Missing Shopify config', {
@@ -91,6 +92,7 @@ serve(async (req) => {
         productUpdate(input: $input) {
           product {
             id
+            tags
             metafields(first: 20) {
               edges {
                 node {
@@ -115,6 +117,7 @@ serve(async (req) => {
     const variables = {
       input: {
         id: productId.startsWith('gid://') ? productId : `gid://shopify/Product/${productId}`,
+        tags: tags || [],
         metafields: metafields.map((mf: any) => {
           const metafieldObj: any = {
             namespace: mf.namespace,

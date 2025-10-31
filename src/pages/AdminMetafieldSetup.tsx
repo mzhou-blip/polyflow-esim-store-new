@@ -177,15 +177,100 @@ export default function AdminMetafieldSetup() {
     ];
   };
 
+  const generateTagsFromJson = (jsonProduct: JsonProduct): string[] => {
+    const tags: string[] = [];
+    
+    // Extract region codes
+    const regionCodes = jsonProduct.region.split(',').map(c => c.trim());
+    const isSingleRegion = regionCodes.length === 1;
+    const isMultiRegion = regionCodes.length > 1 || jsonProduct.locationNetworkList.length > 1;
+    
+    // 1. Region classification tag
+    if (isMultiRegion) {
+      tags.push('region:multi');
+    } else {
+      tags.push('region:single');
+    }
+    
+    // 2. Primary country tag
+    if (isSingleRegion) {
+      // For single-region products, use the country code
+      tags.push(`country:${regionCodes[0]}`);
+    } else {
+      // For multi-region products, derive from product title
+      const title = jsonProduct.name.toUpperCase();
+      if (title.includes('GLOBAL')) {
+        tags.push('country:GLOBAL');
+      } else if (title.includes('AFRICA')) {
+        tags.push('country:AFRICA');
+      } else if (title.includes('ASIA')) {
+        tags.push('country:ASIA');
+      } else if (title.includes('EUROPE')) {
+        tags.push('country:EUROPE');
+      } else {
+        // Fallback to first location
+        tags.push(`country:${jsonProduct.locationNetworkList[0]?.locationCode || regionCodes[0]}`);
+      }
+    }
+    
+    // 3. "Also available in" tags for multi-region products
+    if (isMultiRegion) {
+      regionCodes.forEach(code => {
+        tags.push(`also-available-in:${code}`);
+      });
+    }
+    
+    // 4. Region name tag
+    let regionName = '';
+    if (jsonProduct.name.includes('Global')) {
+      regionName = jsonProduct.name.match(/Global \([^)]+\)/)?.[0] || 'Global';
+    } else if (jsonProduct.name.includes('Africa')) {
+      regionName = 'Africa';
+    } else if (jsonProduct.name.includes('Asia')) {
+      regionName = 'Asia';
+    } else if (jsonProduct.name.includes('Europe')) {
+      regionName = 'Europe';
+    } else {
+      regionName = jsonProduct.locationNetworkList[0]?.locationName || regionCodes[0];
+    }
+    tags.push(`region-name:${regionName}`);
+    
+    // 5. Product type tag
+    const title = jsonProduct.name.toLowerCase();
+    if (title.includes('unlimited') || jsonProduct.duration.amount >= 30) {
+      tags.push('type:unlimited');
+    } else if (title.includes('calling') || title.includes('sms')) {
+      tags.push('type:calling-sms-data');
+    } else {
+      tags.push('type:data-only');
+    }
+    
+    // 6. Data size tag
+    const dataGB = (jsonProduct.dataBytes / 1073741824).toFixed(0);
+    const dataMB = (jsonProduct.dataBytes / 1048576).toFixed(0);
+    if (jsonProduct.dataBytes >= 1073741824) {
+      tags.push(`data:${dataGB}GB`);
+    } else {
+      tags.push(`data:${dataMB}MB`);
+    }
+    
+    // 7. Duration tag
+    const durationUnit = jsonProduct.duration.unit === 'DAY' ? 'd' : 'm';
+    tags.push(`duration:${jsonProduct.duration.amount}${durationUnit}`);
+    
+    return tags;
+  };
+
   const updateProductMetafields = async (product: ProductUpdate, definitionMap?: Record<string, string>) => {
     if (!product.matchedJson) {
       throw new Error('No JSON data matched for this product');
     }
 
     const metafields = generateMetafieldsFromJson(product.matchedJson);
+    const tags = generateTagsFromJson(product.matchedJson);
 
     const { data, error } = await supabase.functions.invoke('shopify-update-metafields', {
-      body: { productId: product.id, metafields, definitionMap }
+      body: { productId: product.id, metafields, tags, definitionMap }
     });
 
     if (error) throw error;
