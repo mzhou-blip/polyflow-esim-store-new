@@ -54,6 +54,11 @@ export function getRegionDisplayName(product: ShopifyProduct): string {
   const regionCodes = getRegionCodes(product);
   const coverage = getNetworkCoverage(product);
   
+  // If no region codes, use product title
+  if (regionCodes.length === 0) {
+    return product.node.title;
+  }
+  
   if (regionCodes.length === 1 && coverage.length === 1) {
     return coverage[0].locationName;
   }
@@ -71,7 +76,12 @@ export function getRegionDisplayName(product: ShopifyProduct): string {
     return `${continent} (${regionCodes.length} countries)`;
   }
   
-  return `${primaryLocation} + ${regionCodes.length - 1} more`;
+  if (primaryLocation) {
+    return `${primaryLocation} + ${regionCodes.length - 1} more`;
+  }
+  
+  // Fallback: use product title
+  return product.node.title;
 }
 
 // Get best network type from coverage
@@ -102,25 +112,28 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
   products.forEach(product => {
     const regionCodes = getRegionCodes(product);
     const roamCode = product.node.roamCode?.value || product.node.variants.edges[0]?.node.sku || '';
-    const regionKey = roamCode.split('-')[0];
     
-    if (!regionKey || regionCodes.length === 0) return; // Skip products without proper region data
+    // Use first part of SKU as region key, or use 'ALL' as fallback
+    const regionKey = roamCode.split('-')[0] || 'ALL';
     
     if (!regionMap.has(regionKey)) {
       const coverage = getNetworkCoverage(product);
       const price = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100; // Convert to cents
       
+      // Use primary flag only if regionCodes exist
+      const primaryFlag = regionCodes.length > 0 ? getPrimaryFlag(product) : '';
+      
       regionMap.set(regionKey, {
         regionKey,
         displayName: getRegionDisplayName(product),
-        primaryFlag: getPrimaryFlag(product),
-        regionCodes,
+        primaryFlag,
+        regionCodes: regionCodes.length > 0 ? regionCodes : [regionKey],
         coverage,
         products: [] as any[], // Will hold ShopifyProduct instead of Product
         productCount: 0,
         minPrice: price,
         isMultiRegion: regionCodes.length > 1,
-        countryCount: regionCodes.length
+        countryCount: Math.max(regionCodes.length, 1)
       });
     }
     

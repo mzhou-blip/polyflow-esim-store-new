@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { CheckCircle2, XCircle, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { parseSKU, formatDataDisplay, formatDurationDisplay, getRegionFlags, getNetworkCoverageStub } from '@/lib/skuParser';
+
 import { supabase } from '@/integrations/supabase/client';
 
 interface ProductUpdate {
@@ -47,30 +47,10 @@ export default function AdminMetafieldSetup() {
   };
 
   const updateProductMetafields = async (product: ProductUpdate) => {
-    const parsed = parseSKU(product.sku);
-    
-    if (!parsed) {
-      throw new Error(`Cannot parse SKU: ${product.sku}`);
-    }
-
-    // Prepare metafield data
+    // Simplified: Just set the roam_code to the variant SKU
     const metafields = [
-      { namespace: 'roam', key: 'product_code', value: product.sku, type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'region_codes', value: parsed.regionCode, type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'data_bytes', value: parsed.dataBytes.toString(), type: 'number_integer' },
-      { namespace: 'roam', key: 'data_display', value: formatDataDisplay(parsed.dataAmount, parsed.dataUnit), type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'duration_amount', value: parsed.durationAmount.toString(), type: 'number_integer' },
-      { namespace: 'roam', key: 'duration_unit', value: parsed.durationUnit, type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'duration_display', value: formatDurationDisplay(parsed.durationAmount, parsed.durationUnit), type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'network_type', value: '4G/5G', type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'activation_method', value: 'Automatic', type: 'single_line_text_field' },
-      { namespace: 'roam', key: 'network_coverage', value: getNetworkCoverageStub(parsed.regionCode), type: 'json' }
+      { namespace: 'roam', key: 'product_code', value: product.sku, type: 'single_line_text_field' }
     ];
-
-    const flagUrl = getRegionFlags(parsed.regionCode);
-    if (flagUrl) {
-      metafields.push({ namespace: 'roam', key: 'location_flags', value: flagUrl, type: 'single_line_text_field' });
-    }
 
     // Update product using edge function
     const { data, error } = await supabase.functions.invoke('shopify-update-metafields', {
@@ -127,8 +107,7 @@ export default function AdminMetafieldSetup() {
       <Card className="p-6 mb-6">
         <div className="space-y-4">
           <p className="text-muted-foreground">
-            This utility will populate metafields for all Shopify products using their SKUs.
-            Each product will get: region codes, data amounts, durations, and default network settings.
+            This utility will set the roam.product_code metafield for all Shopify products to their variant SKU.
           </p>
           
           <div className="flex gap-4">
