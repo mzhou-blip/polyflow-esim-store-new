@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye } from 'lucide-react';
 import { toast } from 'sonner';
+import { storefrontApiRequest, PRODUCTS_QUERY } from '@/lib/shopify';
 
 import { supabase } from '@/integrations/supabase/client';
 
@@ -41,6 +42,24 @@ interface ProductUpdate {
   matchedJson?: JsonProduct;
 }
 
+interface DiagnosticResult {
+  productId: string;
+  productTitle: string;
+  handle: string;
+  adminMetafields: number;
+  storefrontMetafields: number;
+  status: 'perfect' | 'not_linked' | 'missing_admin';
+  issueDescription: string;
+}
+
+interface MetafieldDefinition {
+  id: string;
+  key: string;
+  name: string;
+  type: { name: string };
+  access: { storefront: string };
+}
+
 export default function AdminMetafieldSetup() {
   const [jsonData, setJsonData] = useState<JsonProduct[]>([]);
   const [products, setProducts] = useState<ProductUpdate[]>([]);
@@ -48,6 +67,15 @@ export default function AdminMetafieldSetup() {
   const [progress, setProgress] = useState(0);
   const [isSettingUpStorefront, setIsSettingUpStorefront] = useState(false);
   const [storefrontSetup, setStorefrontSetup] = useState(false);
+  
+  // Diagnostic tool states
+  const [diagnosticResults, setDiagnosticResults] = useState<DiagnosticResult[]>([]);
+  const [isRunningDiagnostics, setIsRunningDiagnostics] = useState(false);
+  const [isFixing, setIsFixing] = useState(false);
+  const [fixProgress, setFixProgress] = useState({ phase: 0, current: 0, total: 0 });
+  const [definitions, setDefinitions] = useState<MetafieldDefinition[]>([]);
+  const [showDefinitions, setShowDefinitions] = useState(false);
+  const [isLoadingDefinitions, setIsLoadingDefinitions] = useState(false);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -149,7 +177,7 @@ export default function AdminMetafieldSetup() {
     ];
   };
 
-  const updateProductMetafields = async (product: ProductUpdate) => {
+  const updateProductMetafields = async (product: ProductUpdate, definitionMap?: Record<string, string>) => {
     if (!product.matchedJson) {
       throw new Error('No JSON data matched for this product');
     }
@@ -157,13 +185,163 @@ export default function AdminMetafieldSetup() {
     const metafields = generateMetafieldsFromJson(product.matchedJson);
 
     const { data, error } = await supabase.functions.invoke('shopify-update-metafields', {
-      body: { productId: product.id, metafields }
+      body: { productId: product.id, metafields, definitionMap }
     });
 
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
 
     return data;
+  };
+
+  const runDiagnostics = async () => {
+    setIsRunningDiagnostics(true);
+    try {
+      toast.info('Running diagnostics...');
+
+      // Fetch from Admin API
+      const { data: adminData, error: adminError } = await supabase.functions.invoke('shopify-diagnose-metafields');
+      if (adminError) throw adminError;
+
+      // Fetch from Storefront API
+      const storefrontData = await storefrontApiRequest(PRODUCTS_QUERY, { first: 3 });
+      if (!storefrontData) throw new Error('Failed to fetch from Storefront API');
+
+      const storefrontProducts = storefrontData.data.products.edges;
+
+      // Compare results
+      const results: DiagnosticResult[] = adminData.products.map((adminProduct: any) => {
+        const storefrontProduct = storefrontProducts.find((sp: any) => sp.node.handle === adminProduct.handle);
+        
+        const adminMetafieldCount = adminProduct.metafieldCount;
+        const storefrontMetafieldCount = storefrontProduct ? [
+          storefrontProduct.node.roamCode,
+          storefrontProduct.node.regionCodes,
+          storefrontProduct.node.dataBytes,
+          storefrontProduct.node.dataDisplay,
+          storefrontProduct.node.durationAmount,
+          storefrontProduct.node.durationUnit,
+          storefrontProduct.node.durationDisplay,
+          storefrontProduct.node.networkCoverage,
+        ].filter(mf => mf?.value).length : 0;
+
+        let status: DiagnosticResult['status'];
+        let issueDescription: string;
+
+        if (adminMetafieldCount === 8 && storefrontMetafieldCount === 8) {
+          status = 'perfect';
+          issueDescription = '✅ All metafields visible';
+        } else if (adminMetafieldCount > 0 && storefrontMetafieldCount === 0) {
+          status = 'not_linked';
+          issueDescription = '⚠️ Metafields exist but not linked to definitions';
+        } else {
+          status = 'missing_admin';
+          issueDescription = '❌ Metafields not set in Admin';
+        }
+
+        return {
+          productId: adminProduct.productId,
+          productTitle: adminProduct.productTitle,
+          handle: adminProduct.handle,
+          adminMetafields: adminMetafieldCount,
+          storefrontMetafields: storefrontMetafieldCount,
+          status,
+          issueDescription,
+        };
+      });
+
+      setDiagnosticResults(results);
+
+      const perfectCount = results.filter(r => r.status === 'perfect').length;
+      const notLinkedCount = results.filter(r => r.status === 'not_linked').length;
+
+      if (perfectCount === results.length) {
+        toast.success('All products are perfect! 🎉');
+      } else if (notLinkedCount > 0) {
+        toast.warning(`Found ${notLinkedCount} products with metafield linking issues`, {
+          description: 'Click "Auto-Fix" to resolve'
+        });
+      } else {
+        toast.error('Found issues with metafield setup');
+      }
+    } catch (error) {
+      toast.error('Diagnostics failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsRunningDiagnostics(false);
+    }
+  };
+
+  const autoFix = async () => {
+    setIsFixing(true);
+    setFixProgress({ phase: 1, current: 0, total: 3 });
+
+    try {
+      // Phase 1: Re-expose definitions
+      toast.info('Phase 1/3: Updating API version...');
+      const { data: exposeData, error: exposeError } = await supabase.functions.invoke('shopify-expose-metafields-storefront');
+      if (exposeError) throw exposeError;
+      
+      setFixProgress({ phase: 2, current: 0, total: 3 });
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Phase 2: Get definition map
+      toast.info('Phase 2/3: Fetching metafield definitions...');
+      const { data: defData, error: defError } = await supabase.functions.invoke('shopify-get-metafield-definitions');
+      if (defError) throw defError;
+
+      const definitionMap = defData.definitionMap;
+      console.log('Definition map:', definitionMap);
+
+      setFixProgress({ phase: 3, current: 0, total: products.length });
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Phase 3: Re-save all products with definition links
+      toast.info('Phase 3/3: Re-linking metafields...');
+      const productsToFix = products.filter(p => p.matchedJson);
+
+      for (let i = 0; i < productsToFix.length; i++) {
+        const product = productsToFix[i];
+        
+        try {
+          await updateProductMetafields(product, definitionMap);
+          setFixProgress({ phase: 3, current: i + 1, total: productsToFix.length });
+          await new Promise(resolve => setTimeout(resolve, 500));
+        } catch (error) {
+          console.error(`Failed to fix ${product.title}:`, error);
+        }
+      }
+
+      toast.success('Auto-fix complete!', {
+        description: 'Re-run diagnostics to verify the fix worked'
+      });
+    } catch (error) {
+      toast.error('Auto-fix failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsFixing(false);
+      setFixProgress({ phase: 0, current: 0, total: 0 });
+    }
+  };
+
+  const loadDefinitions = async () => {
+    setIsLoadingDefinitions(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('shopify-list-metafield-definitions');
+      if (error) throw error;
+
+      setDefinitions(data.definitions);
+      toast.success(`Loaded ${data.count} metafield definitions`);
+    } catch (error) {
+      toast.error('Failed to load definitions');
+      console.error(error);
+    } finally {
+      setIsLoadingDefinitions(false);
+    }
   };
 
   const processAllProducts = async () => {
@@ -233,6 +411,166 @@ export default function AdminMetafieldSetup() {
               <p className="text-sm text-green-600 mt-2">
                 ✓ All 8 metafields are now accessible to the frontend
               </p>
+            )}
+          </div>
+
+          <div className="border-t pt-4 mt-4">
+            <Button 
+              onClick={() => {
+                setShowDefinitions(!showDefinitions);
+                if (!showDefinitions && definitions.length === 0) {
+                  loadDefinitions();
+                }
+              }}
+              variant="outline"
+              size="sm"
+            >
+              <Eye className="w-4 h-4 mr-2" />
+              {showDefinitions ? 'Hide' : 'View'} Metafield Definitions
+            </Button>
+
+            {showDefinitions && (
+              <div className="mt-4 space-y-2">
+                {isLoadingDefinitions ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading definitions...
+                  </div>
+                ) : definitions.length > 0 ? (
+                  <>
+                    <p className="text-sm font-medium">API Version: 2025-07 ✅</p>
+                    <div className="space-y-2">
+                      {definitions.map((def) => (
+                        <div key={def.id} className="p-3 bg-muted rounded-lg text-xs">
+                          <div className="font-medium">roam.{def.key}</div>
+                          <div className="text-muted-foreground mt-1">
+                            • Type: {def.type.name}
+                          </div>
+                          <div className="text-muted-foreground">
+                            • Storefront Access: {def.access.storefront === 'PUBLIC_READ' ? '✅ PUBLIC_READ' : '❌ ' + def.access.storefront}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No definitions found</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-6 mb-6 border-blue-200 bg-blue-50/50">
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold mb-2 flex items-center gap-2">
+              🔍 Metafield Visibility Diagnostics
+            </h2>
+            <p className="text-sm text-muted-foreground mb-3">
+              Compare Admin API vs Storefront API to identify visibility issues
+            </p>
+            
+            <div className="flex gap-2">
+              <Button 
+                onClick={runDiagnostics}
+                disabled={isRunningDiagnostics}
+                variant="outline"
+              >
+                {isRunningDiagnostics ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Running...
+                  </>
+                ) : (
+                  <>
+                    🔍 Run Diagnostics
+                  </>
+                )}
+              </Button>
+
+              {diagnosticResults.length > 0 && diagnosticResults.some(r => r.status === 'not_linked') && (
+                <Button 
+                  onClick={autoFix}
+                  disabled={isFixing}
+                  variant="default"
+                >
+                  {isFixing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Fixing... {fixProgress.phase}/3
+                    </>
+                  ) : (
+                    <>
+                      ⚡ Auto-Fix: Re-link All Metafields
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+
+            {isFixing && (
+              <div className="mt-4 space-y-2">
+                <Progress value={(fixProgress.phase / 3) * 100} />
+                <p className="text-sm text-muted-foreground">
+                  Phase {fixProgress.phase}/3
+                  {fixProgress.phase === 3 && `: Processing ${fixProgress.current}/${fixProgress.total} products`}
+                </p>
+              </div>
+            )}
+
+            {diagnosticResults.length > 0 && (
+              <div className="mt-4 space-y-3">
+                <div className="border rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted">
+                      <tr>
+                        <th className="text-left p-2 font-medium">Product</th>
+                        <th className="text-center p-2 font-medium">Admin API</th>
+                        <th className="text-center p-2 font-medium">Storefront API</th>
+                        <th className="text-left p-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diagnosticResults.map((result) => (
+                        <tr key={result.productId} className="border-t">
+                          <td className="p-2">{result.productTitle}</td>
+                          <td className="text-center p-2">
+                            <span className={result.adminMetafields === 8 ? 'text-green-600' : 'text-red-600'}>
+                              {result.adminMetafields}/8 {result.adminMetafields === 8 ? '✅' : '❌'}
+                            </span>
+                          </td>
+                          <td className="text-center p-2">
+                            <span className={result.storefrontMetafields === 8 ? 'text-green-600' : 'text-red-600'}>
+                              {result.storefrontMetafields}/8 {result.storefrontMetafields === 8 ? '✅' : '❌'}
+                            </span>
+                          </td>
+                          <td className="p-2 text-xs">
+                            {result.status === 'perfect' && <span className="text-green-600">{result.issueDescription}</span>}
+                            {result.status === 'not_linked' && <span className="text-yellow-600">{result.issueDescription}</span>}
+                            {result.status === 'missing_admin' && <span className="text-red-600">{result.issueDescription}</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="p-3 bg-muted rounded-lg text-sm">
+                  <div className="font-medium mb-1">📊 Summary:</div>
+                  <div className="text-muted-foreground space-y-1">
+                    <div>• Admin API: {diagnosticResults.filter(r => r.adminMetafields === 8).length}/{diagnosticResults.length} products have complete metafields</div>
+                    <div>• Storefront API: {diagnosticResults.filter(r => r.storefrontMetafields === 8).length}/{diagnosticResults.length} products visible</div>
+                    {diagnosticResults.some(r => r.status === 'not_linked') && (
+                      <div className="text-yellow-600 mt-2 flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                        <span>Issue: Metafield values not linked to definitions. Click "Auto-Fix" to resolve.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>

@@ -16,9 +16,10 @@ serve(async (req) => {
   }
 
   try {
-    const { productId, metafields } = await req.json();
+    const { productId, metafields, definitionMap } = await req.json();
 
     console.log('Updating metafields for product:', productId);
+    console.log('Using definition map:', definitionMap ? 'YES' : 'NO');
 
     // Build GraphQL mutation for metafields
     const mutation = `
@@ -47,12 +48,22 @@ serve(async (req) => {
     const variables = {
       input: {
         id: productId.startsWith('gid://') ? productId : `gid://shopify/Product/${productId}`,
-        metafields: metafields.map((mf: any) => ({
-          namespace: mf.namespace,
-          key: mf.key,
-          value: mf.value,
-          type: mf.type
-        }))
+        metafields: metafields.map((mf: any) => {
+          const metafield: any = {
+            namespace: mf.namespace,
+            key: mf.key,
+            value: mf.value,
+            type: mf.type
+          };
+          
+          // Link to definition if we have the map
+          if (definitionMap && definitionMap[mf.key]) {
+            metafield.id = definitionMap[mf.key];
+            console.log(`Linking ${mf.key} to definition ${definitionMap[mf.key]}`);
+          }
+          
+          return metafield;
+        })
       }
     };
 

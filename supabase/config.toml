@@ -2,3 +2,12 @@ project_id = "ddspimcttvpgelogsvxp"
 
 [functions.roam-create-order]
 verify_jwt = true
+
+[functions.shopify-diagnose-metafields]
+verify_jwt = false
+
+[functions.shopify-get-metafield-definitions]
+verify_jwt = false
+
+[functions.shopify-list-metafield-definitions]
+verify_jwt = false

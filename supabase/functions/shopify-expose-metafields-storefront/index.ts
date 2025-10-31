@@ -19,7 +19,7 @@ serve(async (req) => {
       throw new Error('Missing Shopify configuration');
     }
 
-    const shopifyUrl = `https://${shopifyDomain}/admin/api/2025-01/graphql.json`;
+    const shopifyUrl = `https://${shopifyDomain}/admin/api/2025-07/graphql.json`;
 
     // Define metafields to expose
     const metafields = [
