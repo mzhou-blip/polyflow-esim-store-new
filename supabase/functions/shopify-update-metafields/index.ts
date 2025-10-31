@@ -9,6 +9,51 @@ const SHOPIFY_API_VERSION = '2025-07';
 const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN');
 const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN');
 
+async function fetchMetafieldDefinitions(shopifyUrl: string, adminToken: string): Promise<Record<string, string>> {
+  const query = `
+    query {
+      metafieldDefinitions(first: 20, ownerType: PRODUCT, namespace: "roam") {
+        edges {
+          node {
+            id
+            key
+          }
+        }
+      }
+    }
+  `;
+  
+  const response = await fetch(shopifyUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shopify-Access-Token': adminToken,
+    },
+    body: JSON.stringify({ query }),
+  });
+  
+  if (!response.ok) {
+    throw new Error(`Failed to fetch definitions: ${response.status}`);
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+  }
+  
+  const definitions = data.data?.metafieldDefinitions?.edges || [];
+  
+  // Create map: key -> definitionId
+  const map: Record<string, string> = {};
+  definitions.forEach((def: any) => {
+    map[def.node.key] = def.node.id;
+  });
+  
+  console.log(`✓ Fetched ${Object.keys(map).length} metafield definitions from Shopify`);
+  return map;
+}
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
@@ -16,10 +61,29 @@ serve(async (req) => {
   }
 
   try {
-    const { productId, metafields, definitionMap } = await req.json();
+    const { productId, metafields } = await req.json();
 
     console.log('Updating metafields for product:', productId);
-    console.log('Using definition map:', definitionMap ? 'YES' : 'NO');
+
+    if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
+      console.error('Missing Shopify config', {
+        hasDomain: !!SHOPIFY_STORE_DOMAIN,
+        hasToken: !!SHOPIFY_ADMIN_TOKEN,
+      });
+      return new Response(
+        JSON.stringify({
+          error: 'Shopify configuration missing. Set SHOPIFY_STORE_PERMANENT_DOMAIN and SHOPIFY_ADMIN_ACCESS_TOKEN.'
+        }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const shopifyUrl = `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`;
+
+    // ALWAYS fetch metafield definitions
+    console.log('Fetching metafield definitions...');
+    const definitionMap = await fetchMetafieldDefinitions(shopifyUrl, SHOPIFY_ADMIN_TOKEN);
+    console.log('✓ Loaded definition map:', Object.keys(definitionMap));
 
     // Build GraphQL mutation for metafields
     const mutation = `
@@ -33,6 +97,9 @@ serve(async (req) => {
                   namespace
                   key
                   value
+                  definition {
+                    id
+                  }
                 }
               }
             }
@@ -49,36 +116,25 @@ serve(async (req) => {
       input: {
         id: productId.startsWith('gid://') ? productId : `gid://shopify/Product/${productId}`,
         metafields: metafields.map((mf: any) => {
-          const metafield: any = {
+          const metafieldObj: any = {
             namespace: mf.namespace,
             key: mf.key,
             value: mf.value,
             type: mf.type
           };
           
-          // Link to definition if we have the map
-          if (definitionMap && definitionMap[mf.key]) {
-            metafield.id = definitionMap[mf.key];
-            console.log(`Linking ${mf.key} to definition ${definitionMap[mf.key]}`);
+          // ALWAYS include definition ID to ensure linking
+          if (definitionMap[mf.key]) {
+            metafieldObj.id = definitionMap[mf.key];
+            console.log(`✓ Linking ${mf.key} to definition ${definitionMap[mf.key]}`);
+          } else {
+            console.warn(`⚠️ No definition found for ${mf.key} - metafield may not be visible on Storefront API`);
           }
           
-          return metafield;
+          return metafieldObj;
         })
       }
     };
-
-    if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
-      console.error('Missing Shopify config', {
-        hasDomain: !!SHOPIFY_STORE_DOMAIN,
-        hasToken: !!SHOPIFY_ADMIN_TOKEN,
-      });
-      return new Response(
-        JSON.stringify({
-          error: 'Shopify configuration missing. Set SHOPIFY_STORE_PERMANENT_DOMAIN and SHOPIFY_ADMIN_ACCESS_TOKEN.'
-        }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
  
     const response = await fetch(
       `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,

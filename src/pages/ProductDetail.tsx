@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { Header } from "@/components/Header";
 
 export default function ProductDetail() {
-  const { productCode } = useParams<{ productCode: string }>();
+  const { handle } = useParams<{ handle: string }>();
   const navigate = useNavigate();
   const [shopifyProduct, setShopifyProduct] = useState<ShopifyProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,10 +18,7 @@ export default function ProductDetail() {
 
   useEffect(() => {
     const loadProduct = async () => {
-      if (!productCode) return;
-      
-      // Convert product code to Shopify handle format
-      const handle = productCode.toLowerCase().replace(/\s+/g, '-');
+      if (!handle) return;
       
       try {
         const data = await storefrontApiRequest(PRODUCT_BY_HANDLE_QUERY, { handle });
@@ -36,7 +33,7 @@ export default function ProductDetail() {
     };
     
     loadProduct();
-  }, [productCode, navigate]);
+  }, [handle, navigate]);
 
   const handleAddToCart = () => {
     if (!shopifyProduct) {

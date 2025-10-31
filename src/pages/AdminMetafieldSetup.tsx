@@ -214,21 +214,28 @@ export default function AdminMetafieldSetup() {
         const storefrontProduct = storefrontProducts.find((sp: any) => sp.node.handle === adminProduct.handle);
         
         const adminMetafieldCount = adminProduct.metafieldCount;
-        const storefrontMetafieldCount = storefrontProduct ? [
-          storefrontProduct.node.roamCode,
-          storefrontProduct.node.regionCodes,
-          storefrontProduct.node.dataBytes,
-          storefrontProduct.node.dataDisplay,
-          storefrontProduct.node.durationAmount,
-          storefrontProduct.node.durationUnit,
-          storefrontProduct.node.durationDisplay,
-          storefrontProduct.node.networkCoverage,
-        ].filter(mf => mf?.value).length : 0;
+        
+        // Expected: 8 metafields in 'roam' namespace
+        const expectedMetafields = [
+          'roamCode',        // product_code
+          'regionCodes',     // region_codes
+          'dataBytes',       // data_bytes
+          'dataDisplay',     // data_display
+          'durationAmount',  // duration_amount
+          'durationUnit',    // duration_unit
+          'durationDisplay', // duration_display
+          'networkCoverage'  // network_coverage
+        ];
+
+        const storefrontMetafieldCount = storefrontProduct 
+          ? expectedMetafields.filter(key => storefrontProduct.node[key]?.value).length 
+          : 0;
 
         let status: DiagnosticResult['status'];
         let issueDescription: string;
 
-        if (adminMetafieldCount === 8 && storefrontMetafieldCount === 8) {
+        const EXPECTED_METAFIELD_COUNT = 8;
+        if (adminMetafieldCount === EXPECTED_METAFIELD_COUNT && storefrontMetafieldCount === EXPECTED_METAFIELD_COUNT) {
           status = 'perfect';
           issueDescription = '✅ All metafields visible';
         } else if (adminMetafieldCount > 0 && storefrontMetafieldCount === 0) {
@@ -276,47 +283,55 @@ export default function AdminMetafieldSetup() {
 
   const autoFix = async () => {
     setIsFixing(true);
-    setFixProgress({ phase: 1, current: 0, total: 3 });
+    setFixProgress({ phase: 1, current: 0, total: products.length });
 
     try {
-      // Phase 1: Re-expose definitions
-      toast.info('Phase 1/3: Updating API version...');
-      const { data: exposeData, error: exposeError } = await supabase.functions.invoke('shopify-expose-metafields-storefront');
-      if (exposeError) throw exposeError;
-      
-      setFixProgress({ phase: 2, current: 0, total: 3 });
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Phase 2: Get definition map
-      toast.info('Phase 2/3: Fetching metafield definitions...');
-      const { data: defData, error: defError } = await supabase.functions.invoke('shopify-get-metafield-definitions');
-      if (defError) throw defError;
-
-      const definitionMap = defData.definitionMap;
-      console.log('Definition map:', definitionMap);
-
-      setFixProgress({ phase: 3, current: 0, total: products.length });
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Phase 3: Re-save all products with definition links
-      toast.info('Phase 3/3: Re-linking metafields...');
       const productsToFix = products.filter(p => p.matchedJson);
 
+      if (productsToFix.length === 0) {
+        toast.error('No products to fix', {
+          description: 'Load products first'
+        });
+        return;
+      }
+
+      toast.info(`Re-linking metafields for ${productsToFix.length} products...`);
+
+      let successCount = 0;
+      let failCount = 0;
+
+      // Re-save each product's metafields
+      // Edge function will automatically fetch definitions and link them
       for (let i = 0; i < productsToFix.length; i++) {
         const product = productsToFix[i];
         
         try {
-          await updateProductMetafields(product, definitionMap);
-          setFixProgress({ phase: 3, current: i + 1, total: productsToFix.length });
-          await new Promise(resolve => setTimeout(resolve, 500));
+          // No need to pass definitionMap - edge function handles it internally
+          await updateProductMetafields(product);
+          successCount++;
+          console.log(`✓ Fixed ${product.title}`);
         } catch (error) {
-          console.error(`Failed to fix ${product.title}:`, error);
+          console.error(`❌ Failed to fix ${product.title}:`, error);
+          failCount++;
         }
+        
+        setFixProgress({ phase: 1, current: i + 1, total: productsToFix.length });
+        
+        // Small delay to avoid rate limits
+        await new Promise(resolve => setTimeout(resolve, 500));
       }
 
-      toast.success('Auto-fix complete!', {
-        description: 'Re-run diagnostics to verify the fix worked'
-      });
+      if (successCount > 0) {
+        toast.success(`✓ Successfully fixed ${successCount} products`, {
+          description: failCount > 0 ? `${failCount} products failed` : 'All metafields are now linked'
+        });
+      }
+
+      // Auto-run diagnostics to verify
+      console.log('Running diagnostics to verify fix...');
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      await runDiagnostics();
+
     } catch (error) {
       toast.error('Auto-fix failed', {
         description: error instanceof Error ? error.message : 'Unknown error'

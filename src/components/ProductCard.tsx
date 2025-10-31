@@ -20,12 +20,9 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
   const isDailyPlan = duration.amount === 1 && duration.unit === 'DAY';
   const priceInCents = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
   
-  // Use SKU or handle for navigation
-  const productCode = product.node.variants.edges[0]?.node.sku || product.node.handle;
-  
   const handleDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigate(`/product/${productCode}`);
+    navigate(`/product/${product.node.handle}`);
   };
 
   return (
