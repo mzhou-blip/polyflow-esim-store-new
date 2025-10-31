@@ -258,6 +258,10 @@ export default function AdminMetafieldSetup() {
     const durationUnit = jsonProduct.duration.unit === 'DAY' ? 'd' : 'm';
     tags.push(`duration:${jsonProduct.duration.amount}${durationUnit}`);
     
+    // 8. Category tags (universal)
+    tags.push('category:SIM Cards');
+    tags.push('product-type:Mobile Phone Pre-Paid Cards & SIM Cards');
+    
     return tags;
   };
 

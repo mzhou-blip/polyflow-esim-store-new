@@ -126,9 +126,9 @@ serve(async (req) => {
             type: mf.type
           };
           
-          // ALWAYS include definition ID to ensure linking
+          // ALWAYS include definition ID to ensure linking (using definitionId field, not id)
           if (definitionMap[mf.key]) {
-            metafieldObj.id = definitionMap[mf.key];
+            metafieldObj.definitionId = definitionMap[mf.key];
             console.log(`✓ Linking ${mf.key} to definition ${definitionMap[mf.key]}`);
           } else {
             console.warn(`⚠️ No definition found for ${mf.key} - metafield may not be visible on Storefront API`);
