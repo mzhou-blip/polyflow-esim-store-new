@@ -111,11 +111,25 @@ export function getBestNetworkType(product: ShopifyProduct): string {
 
 // Group products by region
 export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[] {
+  console.group('🗺️ Grouping Products by Region');
   const regionMap = new Map<string, RegionGroup>();
   
-  products.forEach(product => {
+  products.forEach((product, index) => {
     const regionCodes = getRegionCodes(product);
     const roamCode = product.node.roamCode?.value || product.node.variants.edges[0]?.node.sku || '';
+    const coverage = getNetworkCoverage(product);
+    const dataBytes = getDataBytes(product);
+    const duration = getDuration(product);
+    
+    if (index < 2) {
+      console.group(`🔄 Processing: ${product.node.title}`);
+      console.log('Region Codes:', regionCodes.length > 0 ? regionCodes.join(', ') : '❌ None');
+      console.log('Roam Code:', roamCode || '❌ Missing');
+      console.log('Coverage Locations:', coverage.length > 0 ? coverage.length : '❌ None');
+      console.log('Data Size:', dataBytes > 0 ? formatDataSize(dataBytes) : '❌ 0 bytes');
+      console.log('Duration:', `${duration.amount} ${duration.unit}`);
+      console.groupEnd();
+    }
     
     // Use first part of SKU as region key, or use 'ALL' as fallback
     const regionKey = roamCode.split('-')[0] || 'ALL';
@@ -149,7 +163,11 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
     region.minPrice = Math.min(region.minPrice, price);
   });
   
-  return Array.from(regionMap.values());
+  const regions = Array.from(regionMap.values());
+  console.log(`✅ Created ${regions.length} region groups`);
+  console.groupEnd();
+  
+  return regions;
 }
 
 // Categorize product type

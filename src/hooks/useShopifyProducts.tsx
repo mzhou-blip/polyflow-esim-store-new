@@ -11,7 +11,56 @@ export function useShopifyProducts(limit: number = 250) {
         throw new Error('Failed to fetch products');
       }
 
-      return data.data.products.edges as ShopifyProduct[];
+      const products = data.data.products.edges as ShopifyProduct[];
+      
+      // 🔍 DIAGNOSTIC LOGGING - Storefront API Data
+      console.group('🔍 Storefront API - Product Data Diagnostics');
+      console.log(`📦 Total products fetched: ${products.length}`);
+      
+      // Sample first 3 products for detailed inspection
+      products.slice(0, 3).forEach((product, index) => {
+        console.group(`📋 Product ${index + 1}: ${product.node.title}`);
+        console.log('Handle:', product.node.handle);
+        console.log('Price:', product.node.priceRange.minVariantPrice.amount, product.node.priceRange.minVariantPrice.currencyCode);
+        
+        // Check each metafield
+        console.group('🏷️ Metafields:');
+        console.log('roamCode:', product.node.roamCode?.value || '❌ NULL');
+        console.log('regionCodes:', product.node.regionCodes?.value || '❌ NULL');
+        console.log('dataBytes:', product.node.dataBytes?.value || '❌ NULL');
+        console.log('dataDisplay:', product.node.dataDisplay?.value || '❌ NULL');
+        console.log('durationAmount:', product.node.durationAmount?.value || '❌ NULL');
+        console.log('durationUnit:', product.node.durationUnit?.value || '❌ NULL');
+        console.log('durationDisplay:', product.node.durationDisplay?.value || '❌ NULL');
+        console.log('networkCoverage:', product.node.networkCoverage?.value ? '✅ HAS DATA' : '❌ NULL');
+        console.groupEnd();
+        
+        console.groupEnd();
+      });
+      
+      // Summary statistics
+      const metafieldStats = {
+        roamCode: products.filter(p => p.node.roamCode?.value).length,
+        regionCodes: products.filter(p => p.node.regionCodes?.value).length,
+        dataBytes: products.filter(p => p.node.dataBytes?.value).length,
+        dataDisplay: products.filter(p => p.node.dataDisplay?.value).length,
+        durationAmount: products.filter(p => p.node.durationAmount?.value).length,
+        durationUnit: products.filter(p => p.node.durationUnit?.value).length,
+        durationDisplay: products.filter(p => p.node.durationDisplay?.value).length,
+        networkCoverage: products.filter(p => p.node.networkCoverage?.value).length,
+      };
+      
+      console.group('📊 Metafield Availability Summary:');
+      Object.entries(metafieldStats).forEach(([field, count]) => {
+        const percentage = ((count / products.length) * 100).toFixed(1);
+        const status = count === products.length ? '✅' : count === 0 ? '❌' : '⚠️';
+        console.log(`${status} ${field}: ${count}/${products.length} (${percentage}%)`);
+      });
+      console.groupEnd();
+      
+      console.groupEnd();
+
+      return products;
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
