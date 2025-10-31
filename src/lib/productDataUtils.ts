@@ -35,12 +35,19 @@ export function getRegionCodes(product: ShopifyProduct): string[] {
 
 // Get flag URLs from metafield
 export function getFlagUrls(product: ShopifyProduct): string[] {
-  const flags = product.node.locationFlags?.value;
-  if (flags) return flags.split(',');
+  // Extract from network coverage data
+  const coverage = getNetworkCoverage(product);
   
-  // Fallback: generate from region codes
+  if (coverage.length > 0) {
+    return coverage.map(location => {
+      const code = location.locationCode.toLowerCase();
+      return `https://flagcdn.com/w80/${code}.png`;
+    });
+  }
+
+  // Fallback: generate from region codes if no coverage
   const regionCodes = getRegionCodes(product);
-  return regionCodes.map(code => `https://flagcdn.com/w80/${code.toLowerCase()}.png`);
+  return regionCodes.map(code => getFlagUrl(code));
 }
 
 // Get primary flag (first one)
@@ -86,23 +93,20 @@ export function getRegionDisplayName(product: ShopifyProduct): string {
 
 // Get best network type from coverage
 export function getBestNetworkType(product: ShopifyProduct): string {
-  // First try the networkType metafield
-  if (product.node.networkType?.value) {
-    return product.node.networkType.value;
-  }
-  
-  // Fallback: check coverage data
+  // Extract from network coverage data
   const coverage = getNetworkCoverage(product);
-  const networkTypes = new Set<string>();
+  if (coverage.length === 0) return 'N/A';
+
+  // Check for 5G, 4G, 3G in order of preference
+  const allNetworkTypes = coverage.flatMap(loc => 
+    loc.operatorList.map(op => op.networkType)
+  );
+
+  if (allNetworkTypes.includes('5G')) return '5G';
+  if (allNetworkTypes.includes('4G')) return '4G';
+  if (allNetworkTypes.includes('3G')) return '3G';
   
-  coverage.forEach(loc => {
-    loc.operatorList.forEach(op => networkTypes.add(op.networkType));
-  });
-  
-  if (networkTypes.has('5G')) return '5G';
-  if (networkTypes.has('4G')) return '4G';
-  if (networkTypes.has('3G')) return '3G';
-  return 'Network';
+  return 'N/A';
 }
 
 // Group products by region
