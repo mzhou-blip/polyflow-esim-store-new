@@ -186,81 +186,57 @@ export default function AdminMetafieldSetup() {
     const isMultiRegion = regionCodes.length > 1 || jsonProduct.locationNetworkList.length > 1;
     
     // 1. Region classification tag
-    if (isMultiRegion) {
-      tags.push('region:multi');
+    // 1. Region type (single vs multi-region)
+    if (regionCodes.length === 1) {
+      tags.push('Single Region');
     } else {
-      tags.push('region:single');
+      tags.push('Multi Region');
     }
     
-    // 2. Primary country tag
-    if (isSingleRegion) {
-      // For single-region products, use the country code
-      tags.push(`country:${regionCodes[0]}`);
+    // 2. Primary country/region name
+    if (regionCodes.length === 1) {
+      const countryName = jsonProduct.locationNetworkList[0]?.locationName || regionCodes[0];
+      tags.push(countryName); // e.g., "Afghanistan", "Canada"
     } else {
-      // For multi-region products, derive from product title
-      const title = jsonProduct.name.toUpperCase();
-      if (title.includes('GLOBAL')) {
-        tags.push('country:GLOBAL');
-      } else if (title.includes('AFRICA')) {
-        tags.push('country:AFRICA');
-      } else if (title.includes('ASIA')) {
-        tags.push('country:ASIA');
-      } else if (title.includes('EUROPE')) {
-        tags.push('country:EUROPE');
-      } else {
-        // Fallback to first location
-        tags.push(`country:${jsonProduct.locationNetworkList[0]?.locationCode || regionCodes[0]}`);
+      // For multi-region, add the continent/region name
+      if (jsonProduct.name.includes('Global')) {
+        tags.push('Global');
+      } else if (jsonProduct.name.includes('Africa')) {
+        tags.push('Africa');
+      } else if (jsonProduct.name.includes('Asia')) {
+        tags.push('Asia');
+      } else if (jsonProduct.name.includes('Europe')) {
+        tags.push('Europe');
+      } else if (jsonProduct.name.includes('North America')) {
+        tags.push('North America');
+      } else if (jsonProduct.name.includes('South America')) {
+        tags.push('South America');
       }
     }
     
-    // 3. "Also available in" tags for multi-region products
-    if (isMultiRegion) {
-      regionCodes.forEach(code => {
-        tags.push(`also-available-in:${code}`);
+    // 3. All covered countries (for multi-region products)
+    if (regionCodes.length > 1) {
+      jsonProduct.locationNetworkList.forEach(loc => {
+        tags.push(loc.locationName); // e.g., "Egypt", "Kenya", "South Africa"
       });
     }
     
-    // 4. Region name tag
-    let regionName = '';
-    if (jsonProduct.name.includes('Global')) {
-      regionName = jsonProduct.name.match(/Global \([^)]+\)/)?.[0] || 'Global';
-    } else if (jsonProduct.name.includes('Africa')) {
-      regionName = 'Africa';
-    } else if (jsonProduct.name.includes('Asia')) {
-      regionName = 'Asia';
-    } else if (jsonProduct.name.includes('Europe')) {
-      regionName = 'Europe';
-    } else {
-      regionName = jsonProduct.locationNetworkList[0]?.locationName || regionCodes[0];
-    }
-    tags.push(`region-name:${regionName}`);
-    
-    // 5. Product type tag
-    const title = jsonProduct.name.toLowerCase();
-    if (title.includes('unlimited') || jsonProduct.duration.amount >= 30) {
-      tags.push('type:unlimited');
-    } else if (title.includes('calling') || title.includes('sms')) {
-      tags.push('type:calling-sms-data');
-    } else {
-      tags.push('type:data-only');
-    }
-    
-    // 6. Data size tag
+    // 4. Data size
     const dataGB = (jsonProduct.dataBytes / 1073741824).toFixed(0);
     const dataMB = (jsonProduct.dataBytes / 1048576).toFixed(0);
     if (jsonProduct.dataBytes >= 1073741824) {
-      tags.push(`data:${dataGB}GB`);
+      tags.push(`${dataGB}GB`); // e.g., "1GB", "3GB", "5GB"
     } else {
-      tags.push(`data:${dataMB}MB`);
+      tags.push(`${dataMB}MB`); // e.g., "500MB"
     }
     
-    // 7. Duration tag
-    const durationUnit = jsonProduct.duration.unit === 'DAY' ? 'd' : 'm';
-    tags.push(`duration:${jsonProduct.duration.amount}${durationUnit}`);
+    // 5. Duration
+    const durationAmount = jsonProduct.duration.amount;
+    const durationUnit = jsonProduct.duration.unit === 'DAY' ? 'Days' : 'Months';
+    tags.push(`${durationAmount} ${durationUnit}`); // e.g., "7 Days", "30 Days"
     
-    // 8. Category tags (universal)
-    tags.push('category:SIM Cards');
-    tags.push('product-type:Mobile Phone Pre-Paid Cards & SIM Cards');
+    // 6. Product category (single essential tag)
+    tags.push('eSIM');
     
     return tags;
   };
