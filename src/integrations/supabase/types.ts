@@ -152,54 +152,6 @@ export type Database = {
         }
         Relationships: []
       }
-      product_roam_mappings: {
-        Row: {
-          created_at: string | null
-          data_amount: number | null
-          data_unit: string | null
-          duration: number | null
-          duration_unit: string | null
-          expected_price: number
-          id: string
-          product_name: string | null
-          region: string | null
-          roam_product_code: string
-          shopify_product_id: string
-          shopify_variant_id: string | null
-          updated_at: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          data_amount?: number | null
-          data_unit?: string | null
-          duration?: number | null
-          duration_unit?: string | null
-          expected_price: number
-          id?: string
-          product_name?: string | null
-          region?: string | null
-          roam_product_code: string
-          shopify_product_id: string
-          shopify_variant_id?: string | null
-          updated_at?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          data_amount?: number | null
-          data_unit?: string | null
-          duration?: number | null
-          duration_unit?: string | null
-          expected_price?: number
-          id?: string
-          product_name?: string | null
-          region?: string | null
-          roam_product_code?: string
-          shopify_product_id?: string
-          shopify_variant_id?: string | null
-          updated_at?: string | null
-        }
-        Relationships: []
-      }
       profiles: {
         Row: {
           created_at: string | null

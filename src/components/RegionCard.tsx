@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Globe } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { formatPrice, getBestNetworkType, getFlagUrl } from "@/lib/productDataUtils";
+import { formatPrice, getFlagUrl } from "@/lib/productDataUtils";
 import type { RegionGroup } from "@/types/product";
 
 interface RegionCardProps {
@@ -12,7 +12,20 @@ interface RegionCardProps {
 
 export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => {
   const navigate = useNavigate();
-  const bestNetwork = getBestNetworkType(region.coverage);
+  
+  // Calculate best network type from coverage
+  const getBestNetworkFromCoverage = () => {
+    const networkTypes = new Set<string>();
+    region.coverage.forEach(loc => {
+      loc.operatorList.forEach(op => networkTypes.add(op.networkType));
+    });
+    if (networkTypes.has('5G')) return '5G';
+    if (networkTypes.has('4G')) return '4G';
+    if (networkTypes.has('3G')) return '3G';
+    return 'Network';
+  };
+  
+  const bestNetwork = getBestNetworkFromCoverage();
   
   const handleClick = () => {
     navigate(`/region/${region.regionKey}`);
