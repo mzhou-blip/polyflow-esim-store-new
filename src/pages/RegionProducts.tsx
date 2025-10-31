@@ -89,11 +89,16 @@ export default function RegionProducts() {
       
       <div className="container py-8">
         <div className="flex items-center gap-4 mb-4">
-          <img 
-            src={getFlagUrl(regionData.regionCodes[0])} 
-            alt={regionData.displayName}
-            className="w-16 h-16 rounded-full object-cover"
-          />
+          {regionData.primaryFlag && (
+            <img 
+              src={regionData.primaryFlag} 
+              alt={regionData.displayName}
+              className="w-16 h-16 rounded-full object-cover"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          )}
           <div>
             <h1 className="text-3xl md:text-4xl font-bold">
               {regionData.displayName} eSIM Plans

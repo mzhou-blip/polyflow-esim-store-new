@@ -183,6 +183,7 @@ export function formatDuration(duration: { amount: number; unit: string }): stri
   return `${duration.amount} ${unit}${duration.amount > 1 ? 's' : ''}`;
 }
 
-export function getFlagUrl(locationCode: string): string {
+export function getFlagUrl(locationCode: string | undefined): string {
+  if (!locationCode) return '';
   return `https://flagcdn.com/w80/${locationCode.toLowerCase()}.png`;
 }
