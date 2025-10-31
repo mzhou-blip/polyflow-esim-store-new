@@ -119,6 +119,8 @@ serve(async (req) => {
         id: productId.startsWith('gid://') ? productId : `gid://shopify/Product/${productId}`,
         tags: tags || [],
         metafields: metafields.map((mf: any) => {
+          // Metafields auto-link to definitions based on namespace+key match
+          // No need to pass definitionId - Shopify handles this automatically
           const metafieldObj: any = {
             namespace: mf.namespace,
             key: mf.key,
@@ -126,10 +128,8 @@ serve(async (req) => {
             type: mf.type
           };
           
-          // ALWAYS include definition ID to ensure linking (using definitionId field, not id)
           if (definitionMap[mf.key]) {
-            metafieldObj.definitionId = definitionMap[mf.key];
-            console.log(`✓ Linking ${mf.key} to definition ${definitionMap[mf.key]}`);
+            console.log(`✓ ${mf.key} will auto-link to definition ${definitionMap[mf.key]}`);
           } else {
             console.warn(`⚠️ No definition found for ${mf.key} - metafield may not be visible on Storefront API`);
           }
