@@ -39,10 +39,10 @@ export function getProductMetadata(product: ShopifyProduct) {
     regionCodes: product.node.regionCodes?.value || null,
     dataDisplay: product.node.dataDisplay?.value || null,
     durationDisplay: product.node.durationDisplay?.value || null,
-    networkType: product.node.networkType?.value || '4G/5G',
+    networkType: '4G/5G', // Default value
     networkCoverage: product.node.networkCoverage?.value 
       ? JSON.parse(product.node.networkCoverage.value) 
       : null,
-    activationMethod: product.node.activationMethod?.value || 'Automatic',
+    activationMethod: 'Automatic', // Default value
   };
 }

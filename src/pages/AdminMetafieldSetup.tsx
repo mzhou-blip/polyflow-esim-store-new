@@ -46,6 +46,34 @@ export default function AdminMetafieldSetup() {
   const [products, setProducts] = useState<ProductUpdate[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [isSettingUpStorefront, setIsSettingUpStorefront] = useState(false);
+  const [storefrontSetup, setStorefrontSetup] = useState(false);
+
+  const setupStorefrontAccess = async () => {
+    setIsSettingUpStorefront(true);
+    try {
+      toast.info('Exposing metafields to Storefront API...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-expose-metafields-storefront');
+
+      if (error) throw error;
+      
+      if (data.success) {
+        toast.success('Storefront API Access Enabled', {
+          description: data.message || 'All metafields are now accessible'
+        });
+        setStorefrontSetup(true);
+      } else {
+        throw new Error(data.error || 'Failed to setup storefront access');
+      }
+    } catch (error) {
+      toast.error('Failed to expose metafields', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsSettingUpStorefront(false);
+    }
+  };
 
   const loadJsonData = async () => {
     try {
@@ -188,7 +216,32 @@ export default function AdminMetafieldSetup() {
       
       <Card className="p-6 mb-6">
         <div className="space-y-4">
-          <p className="text-muted-foreground">
+          <div>
+            <h2 className="text-lg font-semibold mb-2">Step 0: Enable Storefront API Access</h2>
+            <p className="text-sm text-muted-foreground mb-3">
+              One-time setup to expose metafields to your storefront. This allows the frontend to display product data.
+            </p>
+            <Button 
+              onClick={setupStorefrontAccess}
+              disabled={isSettingUpStorefront || storefrontSetup}
+              variant="secondary"
+            >
+              {isSettingUpStorefront && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {storefrontSetup ? '✓ Storefront Access Enabled' : '🔓 Enable Storefront API Access'}
+            </Button>
+            {storefrontSetup && (
+              <p className="text-sm text-green-600 mt-2">
+                ✓ All 8 metafields are now accessible to the frontend
+              </p>
+            )}
+          </div>
+        </div>
+      </Card>
+      
+      <Card className="p-6 mb-6">
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold mb-2">Steps 1-3: Update Product Metafields</h2>
+          <p className="text-sm text-muted-foreground">
             This utility syncs product data from JSON file to Shopify metafields. It creates 8 metafields per product including product code, region, data size, duration, and network coverage.
           </p>
           
