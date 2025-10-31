@@ -4,19 +4,22 @@ import { Input } from "@/components/ui/input";
 import { Header } from "@/components/Header";
 import { RegionCard } from "@/components/RegionCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getProducts, groupProductsByRegion } from "@/lib/productDataUtils";
+import { useShopifyProducts } from "@/hooks/useShopifyProducts";
+import { groupProductsByRegion } from "@/lib/productDataUtils";
 import type { RegionGroup } from "@/types/product";
-import { Search } from "lucide-react";
+import { Search, Loader2 } from "lucide-react";
 import heroImage from "@/assets/hero-image.png";
 
 const Index = () => {
+  const { data: shopifyProducts, isLoading } = useShopifyProducts(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
 
   useEffect(() => {
-    const products = getProducts();
-    const grouped = groupProductsByRegion(products);
-    setRegions(grouped);
-  }, []);
+    if (shopifyProducts) {
+      const grouped = groupProductsByRegion(shopifyProducts);
+      setRegions(grouped);
+    }
+  }, [shopifyProducts]);
 
   const getMostPopular = () => regions.sort((a, b) => b.productCount - a.productCount).slice(0, 6);
   const getMultiRegion = () => regions.filter(r => r.isMultiRegion);
@@ -71,64 +74,77 @@ const Index = () => {
             Choose your travel destination
           </h2>
 
-          <Tabs defaultValue="popular" className="w-full">
-            <TabsList className="mb-8 bg-muted">
-              <TabsTrigger value="popular">Most popular</TabsTrigger>
-              <TabsTrigger value="multi">Multi-region</TabsTrigger>
-              <TabsTrigger value="single">Single-region</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="popular" className="space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {getMostPopular().map((region, index) => (
-                  <RegionCard 
-                    key={region.regionKey} 
-                    region={region}
-                    variant={index % 2 === 0 ? 'default' : 'accent'}
-                  />
-                ))}
-              </div>
-              <div className="text-center">
-                <Button variant="outline" size="lg" className="min-w-[200px]">
-                  View All Destinations
-                </Button>
-              </div>
-            </TabsContent>
-            
-            <TabsContent value="multi" className="space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {getMultiRegion().map((region, index) => (
-                  <RegionCard 
-                    key={region.regionKey} 
-                    region={region}
-                    variant={index % 2 === 0 ? 'default' : 'accent'}
-                  />
-                ))}
-              </div>
-              <div className="text-center">
-                <Button variant="outline" size="lg" className="min-w-[200px]">
-                  View All Destinations
-                </Button>
-              </div>
-            </TabsContent>
-            
-            <TabsContent value="single" className="space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {getSingleRegion().map((region, index) => (
-                  <RegionCard 
-                    key={region.regionKey} 
-                    region={region}
-                    variant={index % 2 === 0 ? 'default' : 'accent'}
-                  />
-                ))}
-              </div>
-              <div className="text-center">
-                <Button variant="outline" size="lg" className="min-w-[200px]">
-                  View All Destinations
-                </Button>
-              </div>
-            </TabsContent>
-          </Tabs>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : regions.length === 0 ? (
+            <div className="text-center py-16">
+              <p className="text-muted-foreground text-lg">No products found</p>
+              <p className="text-muted-foreground text-sm mt-2">
+                Create products by telling me what you want
+              </p>
+            </div>
+          ) : (
+            <Tabs defaultValue="popular" className="w-full">
+              <TabsList className="mb-8 bg-muted">
+                <TabsTrigger value="popular">Most popular</TabsTrigger>
+                <TabsTrigger value="multi">Multi-region</TabsTrigger>
+                <TabsTrigger value="single">Single-region</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="popular" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {getMostPopular().map((region, index) => (
+                    <RegionCard 
+                      key={region.regionKey} 
+                      region={region}
+                      variant={index % 2 === 0 ? 'default' : 'accent'}
+                    />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="multi" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {getMultiRegion().map((region, index) => (
+                    <RegionCard 
+                      key={region.regionKey} 
+                      region={region}
+                      variant={index % 2 === 0 ? 'default' : 'accent'}
+                    />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="single" className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {getSingleRegion().map((region, index) => (
+                    <RegionCard 
+                      key={region.regionKey} 
+                      region={region}
+                      variant={index % 2 === 0 ? 'default' : 'accent'}
+                    />
+                  ))}
+                </div>
+                <div className="text-center">
+                  <Button variant="outline" size="lg" className="min-w-[200px]">
+                    View All Destinations
+                  </Button>
+                </div>
+              </TabsContent>
+            </Tabs>
+          )}
         </div>
       </section>
 

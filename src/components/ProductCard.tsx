@@ -3,22 +3,29 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Globe } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getFlagUrl } from "@/lib/productDataUtils";
-import type { Product } from "@/types/product";
+import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getFlagUrl, getNetworkCoverage, getDataBytes, getDuration } from "@/lib/productDataUtils";
+import type { ShopifyProduct } from "@/lib/shopify";
 
 interface ProductCardProps {
-  product: Product;
+  product: ShopifyProduct;
   variant?: 'default' | 'accent';
 }
 
 export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) => {
   const navigate = useNavigate();
-  const bestNetwork = getBestNetworkType(product.locationNetworkList);
-  const isDailyPlan = product.duration.amount === 1 && product.duration.unit === 'DAY';
+  const coverage = getNetworkCoverage(product);
+  const dataBytes = getDataBytes(product);
+  const duration = getDuration(product);
+  const bestNetwork = getBestNetworkType(product);
+  const isDailyPlan = duration.amount === 1 && duration.unit === 'DAY';
+  const priceInCents = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
+  
+  // Use SKU or handle for navigation
+  const productCode = product.node.variants.edges[0]?.node.sku || product.node.handle;
   
   const handleDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigate(`/product/${product.code}`);
+    navigate(`/product/${productCode}`);
   };
 
   return (
@@ -30,10 +37,10 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
       <CardContent className="p-4">
         <div className="flex gap-4 items-start">
           <div className="flex-shrink-0 w-16 h-16 rounded-full overflow-hidden bg-muted flex items-center justify-center">
-            {product.locationNetworkList[0] ? (
+            {coverage[0] ? (
               <img 
-                src={getFlagUrl(product.locationNetworkList[0].locationCode)}
-                alt={product.locationNetworkList[0].locationName}
+                src={getFlagUrl(coverage[0].locationCode)}
+                alt={coverage[0].locationName}
                 className="w-full h-full object-cover"
                 onError={(e) => {
                   const target = e.currentTarget;
@@ -53,11 +60,11 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
           
           <div className="flex-1 min-w-0">
             <h3 className="font-semibold text-lg mb-1 line-clamp-1">
-              {product.locationNetworkList[0]?.locationName || 'eSIM Plan'}
+              {coverage[0]?.locationName || product.node.title}
             </h3>
             
             <p className="text-sm font-medium text-foreground mb-1">
-              {formatDataSize(product.dataBytes)} | {formatDuration(product.duration)}
+              {formatDataSize(dataBytes)} | {formatDuration(duration)}
             </p>
             
             <div className="flex items-center gap-2 mb-2">
@@ -65,12 +72,12 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
                 {bestNetwork}
               </Badge>
               <span className="text-xs text-muted-foreground line-clamp-1">
-                {product.locationNetworkList[0]?.operatorList[0]?.operatorName || ''}
+                {coverage[0]?.operatorList[0]?.operatorName || ''}
               </span>
             </div>
             
             <p className="text-lg font-bold text-primary mb-3">
-              USD ${formatPrice(product.price)}
+              USD ${formatPrice(priceInCents)}
               {isDailyPlan && <span className="text-sm font-normal"> / Day</span>}
             </p>
             

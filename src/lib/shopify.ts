@@ -79,6 +79,12 @@ export interface ShopifyProduct {
     activationMethod?: {
       value: string;
     };
+    speed?: {
+      value: string;
+    };
+    locationFlags?: {
+      value: string;
+    };
   };
 }
 
@@ -192,6 +198,12 @@ export const PRODUCTS_QUERY = `
           activationMethod: metafield(namespace: "roam", key: "activation_method") {
             value
           }
+          speed: metafield(namespace: "roam", key: "speed") {
+            value
+          }
+          locationFlags: metafield(namespace: "roam", key: "location_flags") {
+            value
+          }
         }
       }
     }
@@ -225,6 +237,7 @@ export const PRODUCT_BY_HANDLE_QUERY = `
           node {
             id
             title
+            sku
             price {
               amount
               currencyCode
@@ -240,6 +253,42 @@ export const PRODUCT_BY_HANDLE_QUERY = `
       options {
         name
         values
+      }
+      roamCode: metafield(namespace: "roam", key: "product_code") {
+        value
+      }
+      regionCodes: metafield(namespace: "roam", key: "region_codes") {
+        value
+      }
+      dataBytes: metafield(namespace: "roam", key: "data_bytes") {
+        value
+      }
+      dataDisplay: metafield(namespace: "roam", key: "data_display") {
+        value
+      }
+      durationAmount: metafield(namespace: "roam", key: "duration_amount") {
+        value
+      }
+      durationUnit: metafield(namespace: "roam", key: "duration_unit") {
+        value
+      }
+      durationDisplay: metafield(namespace: "roam", key: "duration_display") {
+        value
+      }
+      networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
+        value
+      }
+      networkType: metafield(namespace: "roam", key: "network_type") {
+        value
+      }
+      activationMethod: metafield(namespace: "roam", key: "activation_method") {
+        value
+      }
+      speed: metafield(namespace: "roam", key: "speed") {
+        value
+      }
+      locationFlags: metafield(namespace: "roam", key: "location_flags") {
+        value
       }
     }
   }

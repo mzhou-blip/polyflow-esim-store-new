@@ -3,50 +3,58 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/ProductCard";
-import { getProducts, getProductsByRegionKey, categorizeProductType, getFlagUrl, getRegionDisplayName } from "@/lib/productDataUtils";
-import type { Product, RegionGroup } from "@/types/product";
+import { useShopifyProducts } from "@/hooks/useShopifyProducts";
+import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage } from "@/lib/productDataUtils";
+import type { ShopifyProduct } from "@/lib/shopify";
+import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
+import { Loader2 } from "lucide-react";
 
 export default function RegionProducts() {
   const { regionKey } = useParams<{ regionKey: string }>();
   const navigate = useNavigate();
+  const { data: shopifyProducts, isLoading } = useShopifyProducts(250);
   const [regionData, setRegionData] = useState<RegionGroup | null>(null);
-  const [unlimitedProducts, setUnlimitedProducts] = useState<Product[]>([]);
-  const [dataOnlyProducts, setDataOnlyProducts] = useState<Product[]>([]);
-  const [fullPackageProducts, setFullPackageProducts] = useState<Product[]>([]);
+  const [unlimitedProducts, setUnlimitedProducts] = useState<ShopifyProduct[]>([]);
+  const [dataOnlyProducts, setDataOnlyProducts] = useState<ShopifyProduct[]>([]);
+  const [fullPackageProducts, setFullPackageProducts] = useState<ShopifyProduct[]>([]);
 
   useEffect(() => {
-    if (!regionKey) return;
+    if (!regionKey || !shopifyProducts) return;
     
-    const allProducts = getProducts();
-    const products = getProductsByRegionKey(regionKey, allProducts);
+    // Filter products by region key (from SKU or roamCode)
+    const regionProducts = shopifyProducts.filter(p => {
+      const roamCode = p.node.roamCode?.value || p.node.variants.edges[0]?.node.sku || '';
+      return roamCode.startsWith(regionKey + '-');
+    });
     
-    if (products.length === 0) {
+    if (regionProducts.length === 0) {
       navigate('/');
       return;
     }
     
-    const firstProduct = products[0];
-    const regionCodes = firstProduct.region.split(',');
+    const firstProduct = regionProducts[0];
+    const regionCodes = getRegionCodes(firstProduct);
+    const coverage = getNetworkCoverage(firstProduct);
     
     setRegionData({
       regionKey,
-      displayName: getRegionDisplayName(regionCodes, firstProduct.locationNetworkList),
-      primaryFlag: firstProduct.locationNetworkList[0]?.locationLogo || '',
+      displayName: getRegionDisplayName(firstProduct),
+      primaryFlag: getFlagUrl(regionCodes[0]),
       regionCodes,
-      coverage: firstProduct.locationNetworkList,
-      products,
-      productCount: products.length,
-      minPrice: Math.min(...products.map(p => p.price)),
+      coverage,
+      products: regionProducts as any,
+      productCount: regionProducts.length,
+      minPrice: Math.min(...regionProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)),
       isMultiRegion: regionCodes.length > 1,
       countryCount: regionCodes.length
     });
     
-    const unlimited: Product[] = [];
-    const dataOnly: Product[] = [];
-    const fullPackage: Product[] = [];
+    const unlimited: ShopifyProduct[] = [];
+    const dataOnly: ShopifyProduct[] = [];
+    const fullPackage: ShopifyProduct[] = [];
     
-    products.forEach(product => {
+    regionProducts.forEach(product => {
       const type = categorizeProductType(product);
       if (type === 'unlimited') unlimited.push(product);
       else if (type === 'calling-sms-data') fullPackage.push(product);
@@ -56,7 +64,15 @@ export default function RegionProducts() {
     setUnlimitedProducts(unlimited);
     setDataOnlyProducts(dataOnly);
     setFullPackageProducts(fullPackage);
-  }, [regionKey, navigate]);
+  }, [regionKey, shopifyProducts, navigate]);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   if (!regionData) return null;
 
@@ -114,7 +130,7 @@ export default function RegionProducts() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {unlimitedProducts.map((product, index) => (
               <ProductCard 
-                key={product.code} 
+                key={product.node.id} 
                 product={product}
                 variant={index % 2 === 0 ? 'default' : 'accent'}
               />
@@ -132,7 +148,7 @@ export default function RegionProducts() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {dataOnlyProducts.map((product, index) => (
               <ProductCard 
-                key={product.code} 
+                key={product.node.id} 
                 product={product}
                 variant={index % 2 === 0 ? 'default' : 'accent'}
               />
@@ -150,7 +166,7 @@ export default function RegionProducts() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {fullPackageProducts.map((product, index) => (
               <ProductCard 
-                key={product.code} 
+                key={product.node.id} 
                 product={product}
                 variant={index % 2 === 0 ? 'default' : 'accent'}
               />

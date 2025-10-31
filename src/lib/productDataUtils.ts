@@ -1,10 +1,157 @@
-import productsData from '@/data/products.json';
-import type { Product, RegionGroup, LocationNetwork } from '@/types/product';
+import type { ShopifyProduct } from '@/lib/shopify';
+import type { RegionGroup, LocationNetwork } from '@/types/product';
 
-export function getProducts(): Product[] {
-  return productsData as Product[];
+// Parse network coverage from Shopify metafield
+export function getNetworkCoverage(product: ShopifyProduct): LocationNetwork[] {
+  const coverageJson = product.node.networkCoverage?.value;
+  if (!coverageJson) return [];
+  
+  try {
+    return JSON.parse(coverageJson);
+  } catch {
+    return [];
+  }
 }
 
+// Get data amount in bytes
+export function getDataBytes(product: ShopifyProduct): number {
+  const bytes = product.node.dataBytes?.value;
+  return bytes ? parseInt(bytes) : 0;
+}
+
+// Get duration
+export function getDuration(product: ShopifyProduct): { amount: number; unit: string } {
+  return {
+    amount: parseInt(product.node.durationAmount?.value || '0'),
+    unit: product.node.durationUnit?.value || 'DAY'
+  };
+}
+
+// Get region codes array
+export function getRegionCodes(product: ShopifyProduct): string[] {
+  const codes = product.node.regionCodes?.value;
+  return codes ? codes.split(',') : [];
+}
+
+// Get flag URLs from metafield
+export function getFlagUrls(product: ShopifyProduct): string[] {
+  const flags = product.node.locationFlags?.value;
+  if (flags) return flags.split(',');
+  
+  // Fallback: generate from region codes
+  const regionCodes = getRegionCodes(product);
+  return regionCodes.map(code => `https://flagcdn.com/w80/${code.toLowerCase()}.png`);
+}
+
+// Get primary flag (first one)
+export function getPrimaryFlag(product: ShopifyProduct): string {
+  const flags = getFlagUrls(product);
+  return flags[0] || '';
+}
+
+// Get region display name
+export function getRegionDisplayName(product: ShopifyProduct): string {
+  const regionCodes = getRegionCodes(product);
+  const coverage = getNetworkCoverage(product);
+  
+  if (regionCodes.length === 1 && coverage.length === 1) {
+    return coverage[0].locationName;
+  }
+  
+  const primaryLocation = coverage[0]?.locationName || '';
+  
+  if (regionCodes.length > 10) {
+    const continentMap: Record<string, string> = {
+      'BF': 'Africa',
+      'CN': 'Asia',
+      'DE': 'Europe',
+      'US': 'Americas'
+    };
+    const continent = continentMap[regionCodes[0]] || 'Global';
+    return `${continent} (${regionCodes.length} countries)`;
+  }
+  
+  return `${primaryLocation} + ${regionCodes.length - 1} more`;
+}
+
+// Get best network type from coverage
+export function getBestNetworkType(product: ShopifyProduct): string {
+  // First try the networkType metafield
+  if (product.node.networkType?.value) {
+    return product.node.networkType.value;
+  }
+  
+  // Fallback: check coverage data
+  const coverage = getNetworkCoverage(product);
+  const networkTypes = new Set<string>();
+  
+  coverage.forEach(loc => {
+    loc.operatorList.forEach(op => networkTypes.add(op.networkType));
+  });
+  
+  if (networkTypes.has('5G')) return '5G';
+  if (networkTypes.has('4G')) return '4G';
+  if (networkTypes.has('3G')) return '3G';
+  return 'Network';
+}
+
+// Group products by region
+export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[] {
+  const regionMap = new Map<string, RegionGroup>();
+  
+  products.forEach(product => {
+    const regionCodes = getRegionCodes(product);
+    const roamCode = product.node.roamCode?.value || product.node.variants.edges[0]?.node.sku || '';
+    const regionKey = roamCode.split('-')[0];
+    
+    if (!regionKey || regionCodes.length === 0) return; // Skip products without proper region data
+    
+    if (!regionMap.has(regionKey)) {
+      const coverage = getNetworkCoverage(product);
+      const price = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100; // Convert to cents
+      
+      regionMap.set(regionKey, {
+        regionKey,
+        displayName: getRegionDisplayName(product),
+        primaryFlag: getPrimaryFlag(product),
+        regionCodes,
+        coverage,
+        products: [] as any[], // Will hold ShopifyProduct instead of Product
+        productCount: 0,
+        minPrice: price,
+        isMultiRegion: regionCodes.length > 1,
+        countryCount: regionCodes.length
+      });
+    }
+    
+    const region = regionMap.get(regionKey)!;
+    region.products.push(product as any);
+    region.productCount++;
+    
+    const price = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
+    region.minPrice = Math.min(region.minPrice, price);
+  });
+  
+  return Array.from(regionMap.values());
+}
+
+// Categorize product type
+export function categorizeProductType(product: ShopifyProduct): 'unlimited' | 'data-only' | 'calling-sms-data' {
+  const name = product.node.title.toLowerCase();
+  const duration = getDuration(product);
+  
+  if (name.includes('unlimited') || duration.amount === 1) {
+    return 'unlimited';
+  }
+  
+  if (name.includes('calling') || name.includes('sms') || name.includes('voice')) {
+    return 'calling-sms-data';
+  }
+  
+  return 'data-only';
+}
+
+// Utility functions
 export function formatPrice(priceInCents: number): string {
   return (priceInCents / 100).toFixed(2);
 }
@@ -23,94 +170,6 @@ export function formatDuration(duration: { amount: number; unit: string }): stri
   return `${duration.amount} ${unit}${duration.amount > 1 ? 's' : ''}`;
 }
 
-export function getRegionDisplayName(regionCodes: string[], locations: LocationNetwork[]): string {
-  if (regionCodes.length === 1 && locations.length === 1) {
-    return locations[0].locationName;
-  }
-  
-  const primaryLocation = locations[0]?.locationName || '';
-  
-  if (regionCodes.length > 10) {
-    const continentMap: Record<string, string> = {
-      'BF': 'Africa',
-      'CN': 'Asia',
-      'DE': 'Europe',
-      'US': 'Americas'
-    };
-    const continent = continentMap[regionCodes[0]] || 'Global';
-    return `${continent} (${regionCodes.length} countries)`;
-  }
-  
-  return `${primaryLocation} + ${regionCodes.length - 1} more`;
-}
-
-export function groupProductsByRegion(products: Product[]): RegionGroup[] {
-  const regionMap = new Map<string, RegionGroup>();
-  
-  products.forEach(product => {
-    const regionCodes = product.region.split(',');
-    const regionKey = product.code.split('-')[0];
-    
-    if (!regionMap.has(regionKey)) {
-      regionMap.set(regionKey, {
-        regionKey,
-        displayName: getRegionDisplayName(regionCodes, product.locationNetworkList),
-        primaryFlag: product.locationNetworkList[0]?.locationLogo || '',
-        regionCodes,
-        coverage: product.locationNetworkList,
-        products: [],
-        productCount: 0,
-        minPrice: product.price,
-        isMultiRegion: regionCodes.length > 1,
-        countryCount: regionCodes.length
-      });
-    }
-    
-    const region = regionMap.get(regionKey)!;
-    region.products.push(product);
-    region.productCount++;
-    region.minPrice = Math.min(region.minPrice, product.price);
-  });
-  
-  return Array.from(regionMap.values());
-}
-
-export function getProductsByRegionKey(regionKey: string, products: Product[]): Product[] {
-  return products.filter(p => p.code.startsWith(regionKey + '-'));
-}
-
-export function getBestNetworkType(locations: LocationNetwork[]): string {
-  const networkTypes = new Set<string>();
-  locations.forEach(loc => {
-    loc.operatorList.forEach(op => networkTypes.add(op.networkType));
-  });
-  
-  if (networkTypes.has('5G')) return '5G';
-  if (networkTypes.has('4G')) return '4G';
-  if (networkTypes.has('3G')) return '3G';
-  return 'Network';
-}
-
-export function categorizeProductType(product: Product): 'unlimited' | 'data-only' | 'calling-sms-data' {
-  const name = product.name.toLowerCase();
-  
-  if (name.includes('unlimited') || product.duration.amount === 1) {
-    return 'unlimited';
-  }
-  
-  if (name.includes('calling') || name.includes('sms') || name.includes('voice')) {
-    return 'calling-sms-data';
-  }
-  
-  return 'data-only';
-}
-
 export function getFlagUrl(locationCode: string): string {
   return `https://flagcdn.com/w80/${locationCode.toLowerCase()}.png`;
-}
-
-export function getShopifyHandle(productName: string): string {
-  return productName.toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9-]/g, '');
 }
