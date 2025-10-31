@@ -48,6 +48,19 @@ serve(async (req) => {
 
     const variables = { first: limit };
 
+    if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
+      console.error('Missing Shopify config', {
+        hasDomain: !!SHOPIFY_STORE_DOMAIN,
+        hasToken: !!SHOPIFY_ADMIN_TOKEN,
+      });
+      return new Response(
+        JSON.stringify({
+          error: 'Shopify configuration missing. Set SHOPIFY_STORE_PERMANENT_DOMAIN and SHOPIFY_ADMIN_ACCESS_TOKEN.'
+        }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     const response = await fetch(
       `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
       {
