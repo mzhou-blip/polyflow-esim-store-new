@@ -5,7 +5,7 @@ import { Progress } from '@/components/ui/progress';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY } from '@/lib/shopify';
-
+import { generateProductImageUrl } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
 
 interface JsonProduct {
@@ -76,6 +76,8 @@ export default function AdminMetafieldSetup() {
   const [definitions, setDefinitions] = useState<MetafieldDefinition[]>([]);
   const [showDefinitions, setShowDefinitions] = useState(false);
   const [isLoadingDefinitions, setIsLoadingDefinitions] = useState(false);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [imageProgress, setImageProgress] = useState(0);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -424,6 +426,77 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const uploadProductImages = async () => {
+    setIsUploadingImages(true);
+    setImageProgress(0);
+    
+    try {
+      const productsToUpload = products.filter(p => p.matchedJson && p.status === 'success');
+      
+      if (productsToUpload.length === 0) {
+        toast.error('No products to upload images for', {
+          description: 'Please load products and update metafields first'
+        });
+        return;
+      }
+
+      toast.info(`Starting image upload for ${productsToUpload.length} products...`);
+      
+      let successCount = 0;
+      let errorCount = 0;
+      
+      for (let i = 0; i < productsToUpload.length; i++) {
+        const product = productsToUpload[i];
+        const jsonProduct = product.matchedJson!;
+        
+        // Generate appropriate image URL using our smart function
+        const imageUrl = generateProductImageUrl(jsonProduct);
+        
+        try {
+          const { data, error } = await supabase.functions.invoke('shopify-upload-product-image', {
+            body: { 
+              productId: product.id, 
+              imageUrl,
+              altText: product.title 
+            }
+          });
+          
+          if (error) throw error;
+          
+          if (data.success) {
+            console.log(`✓ Uploaded image for ${product.title} (${imageUrl})`);
+            successCount++;
+          } else {
+            throw new Error(data.error || 'Upload failed');
+          }
+        } catch (error) {
+          console.error(`❌ Failed to upload image for ${product.title}:`, error);
+          errorCount++;
+        }
+        
+        setImageProgress(((i + 1) / productsToUpload.length) * 100);
+        
+        // Rate limiting: 500ms delay between uploads
+        if (i < productsToUpload.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      }
+      
+      toast.success(`Image Upload Complete!`, {
+        description: `✓ ${successCount} uploaded, ❌ ${errorCount} failed`
+      });
+      
+    } catch (error) {
+      console.error('Error uploading images:', error);
+      toast.error('Failed to upload images', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsUploadingImages(false);
+      setImageProgress(0);
+    }
+  };
+
   const processAllProducts = async () => {
     const productsToProcess = products.filter(p => p.matchedJson);
     
@@ -709,6 +782,37 @@ export default function AdminMetafieldSetup() {
             </div>
           )}
         </div>
+      </Card>
+
+      {/* Step 1.5: Upload Product Images */}
+      <Card className="p-6 mb-6">
+        <div className="flex items-center gap-2 mb-2">
+          <h2 className="text-lg font-semibold">Step 1.5: Upload Product Images</h2>
+          {isUploadingImages && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
+        </div>
+        
+        <p className="text-sm text-muted-foreground mb-4">
+          Upload appropriate images for all products. Single-country products get their country flag, 
+          global products get a UN flag, regional products get representative flags.
+        </p>
+        
+        <Button 
+          onClick={uploadProductImages}
+          disabled={isUploadingImages || products.length === 0 || products.filter(p => p.matchedJson && p.status === 'success').length === 0}
+          variant="secondary"
+        >
+          {isUploadingImages && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          📸 Upload Product Images
+        </Button>
+        
+        {isUploadingImages && (
+          <div className="mt-4">
+            <Progress value={imageProgress} className="h-2" />
+            <p className="text-xs text-muted-foreground mt-2 text-center">
+              {Math.round(imageProgress)}% complete
+            </p>
+          </div>
+        )}
       </Card>
 
       <div className="space-y-2">

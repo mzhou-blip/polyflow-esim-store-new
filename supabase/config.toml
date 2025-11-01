@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.shopify-list-metafield-definitions]
 verify_jwt = false
+
+[functions.shopify-upload-product-image]
+verify_jwt = false

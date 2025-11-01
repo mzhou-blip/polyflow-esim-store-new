@@ -35,7 +35,7 @@ export interface RegionGroup {
   primaryFlag: string;
   regionCodes: string[];
   coverage: LocationNetwork[];
-  products: Product[];
+  products: any[]; // ShopifyProduct objects stored here
   productCount: number;
   minPrice: number;
   isMultiRegion: boolean;

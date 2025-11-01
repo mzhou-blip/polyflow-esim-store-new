@@ -244,3 +244,81 @@ export function getFlagUrl(locationCode: string | undefined): string {
   if (!locationCode) return '';
   return `https://flagcdn.com/w80/${locationCode.toLowerCase()}.png`;
 }
+
+/**
+ * Generate appropriate product image URL based on product type
+ * This determines what image should be uploaded to Shopify
+ */
+export function generateProductImageUrl(jsonProduct: any): string {
+  const regionCodes = jsonProduct.region.split(',').map((c: string) => c.trim());
+  const productName = jsonProduct.name.toUpperCase();
+  
+  // GLOBAL PRODUCTS (120+ countries)
+  if (productName.includes('GLOBAL') || regionCodes.length >= 100) {
+    // Use UN flag for global coverage
+    return 'https://flagcdn.com/w320/un.png';
+  }
+  
+  // CONTINENTAL/REGIONAL PRODUCTS
+  if (productName.includes('AFRICA')) {
+    // Use South Africa flag as representative
+    return 'https://flagcdn.com/w320/za.png';
+  }
+  
+  if (productName.includes('EUROPE')) {
+    // Use EU flag
+    return 'https://flagcdn.com/w320/eu.png';
+  }
+  
+  if (productName.includes('ASIA')) {
+    // Use first Asian country or China as representative
+    const asianCodes = regionCodes.filter((c: string) => ['CN', 'JP', 'KR', 'TH', 'IN', 'SG', 'MY'].includes(c.toUpperCase()));
+    const code = asianCodes[0] || regionCodes[0];
+    return `https://flagcdn.com/w320/${code.toLowerCase()}.png`;
+  }
+  
+  if (productName.includes('AMERICAS') || productName.includes('NORTH AMERICA') || productName.includes('SOUTH AMERICA')) {
+    // Use USA flag for Americas
+    return 'https://flagcdn.com/w320/us.png';
+  }
+  
+  // MULTI-COUNTRY but not a major continent (e.g., 5-20 countries)
+  if (regionCodes.length >= 5 && regionCodes.length < 100) {
+    // Use first country's flag
+    const code = regionCodes[0].toLowerCase();
+    return `https://flagcdn.com/w320/${code}.png`;
+  }
+  
+  // SINGLE COUNTRY or small multi-country (1-4 countries)
+  if (jsonProduct.locationNetworkList && jsonProduct.locationNetworkList.length > 0) {
+    const code = jsonProduct.locationNetworkList[0].locationCode.toLowerCase();
+    return `https://flagcdn.com/w320/${code}.png`;
+  }
+  
+  // Fallback: use first region code
+  const code = regionCodes[0].toLowerCase();
+  return `https://flagcdn.com/w320/${code}.png`;
+}
+
+/**
+ * Get the primary product image URL from Shopify
+ */
+export function getProductImageUrl(product: ShopifyProduct): string | null {
+  const firstImage = product.node.images.edges[0]?.node;
+  return firstImage?.url || null;
+}
+
+/**
+ * Get the product image alt text
+ */
+export function getProductImageAlt(product: ShopifyProduct): string {
+  const firstImage = product.node.images.edges[0]?.node;
+  return firstImage?.altText || product.node.title;
+}
+
+/**
+ * Check if product has an image
+ */
+export function hasProductImage(product: ShopifyProduct): boolean {
+  return product.node.images.edges.length > 0 && !!product.node.images.edges[0]?.node.url;
+}

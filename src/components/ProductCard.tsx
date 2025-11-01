@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Globe } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getFlagUrl, getNetworkCoverage, getDataBytes, getDuration } from "@/lib/productDataUtils";
+import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getNetworkCoverage, getDataBytes, getDuration, getProductImageUrl, getProductImageAlt } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 
 interface ProductCardProps {
@@ -19,6 +19,8 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
   const bestNetwork = getBestNetworkType(product);
   const isDailyPlan = duration.amount === 1 && duration.unit === 'DAY';
   const priceInCents = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
+  const productImageUrl = getProductImageUrl(product);
+  const productImageAlt = getProductImageAlt(product);
   
   const handleDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -33,11 +35,11 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
     >
       <CardContent className="p-4">
         <div className="flex gap-4 items-start">
-          <div className="flex-shrink-0 w-16 h-16 rounded-full overflow-hidden bg-muted flex items-center justify-center">
-            {coverage[0] ? (
+          <div className="flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden bg-muted flex items-center justify-center">
+            {productImageUrl ? (
               <img 
-                src={getFlagUrl(coverage[0].locationCode)}
-                alt={coverage[0].locationName}
+                src={productImageUrl}
+                alt={productImageAlt}
                 className="w-full h-full object-cover"
                 onError={(e) => {
                   const target = e.currentTarget;
