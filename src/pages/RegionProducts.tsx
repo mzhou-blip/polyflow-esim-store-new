@@ -105,9 +105,9 @@ export default function RegionProducts() {
       else regionalDataOnly.push(product);
     });
     
-    setUnlimitedProducts([...primaryUnlimited, ...regionalUnlimited]);
-    setDataOnlyProducts([...primaryDataOnly, ...regionalDataOnly]);
-    setFullPackageProducts([...primaryFullPackage, ...regionalFullPackage]);
+    setUnlimitedProducts(primaryUnlimited);
+    setDataOnlyProducts(primaryDataOnly);
+    setFullPackageProducts(primaryFullPackage);
     setRegionalPackages(regionalProducts);
     
   }, [regionKey, shopifyProducts, navigate]);
