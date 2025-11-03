@@ -338,46 +338,23 @@ export default function RegionProducts() {
         </section>
       )}
       
-      {smallMultiRegionalPackages.length > 0 && (
+      {(smallMultiRegionalPackages.length > 0 || regionalPackages.length > 0) && (
         <section className="container py-8 bg-secondary/10">
           <div className="mb-6">
             <h2 className="text-2xl font-bold mb-2">
               Regional Packages Including {regionData.displayName}
             </h2>
             <p className="text-muted-foreground">
-              Multi-country packages (2-9 countries) that include {regionData.displayName}
+              Multi-country packages that include {regionData.displayName}
             </p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {smallMultiRegionalPackages.map((product) => (
+            {[...smallMultiRegionalPackages, ...regionalPackages].map((product) => (
               <ProductCard 
                 key={product.node.id} 
                 product={product}
                 variant="default"
-              />
-            ))}
-          </div>
-        </section>
-      )}
-      
-      {regionalPackages.length > 0 && (
-        <section className="container py-8 bg-accent/10">
-          <div className="mb-6">
-            <h2 className="text-2xl font-bold mb-2">
-              Larger Regional Packages Available in {regionData.displayName}
-            </h2>
-            <p className="text-muted-foreground">
-              Multi-country packages (10+ countries) that include {regionData.displayName} coverage
-            </p>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {regionalPackages.map((product) => (
-              <ProductCard 
-                key={product.node.id} 
-                product={product}
-                variant="accent"
               />
             ))}
           </div>
