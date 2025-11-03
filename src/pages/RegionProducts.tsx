@@ -63,6 +63,7 @@ export default function RegionProducts() {
       const firstProduct = matchingProducts[0];
       const regionCodes = getRegionCodes(firstProduct);
       const coverage = getNetworkCoverage(firstProduct);
+      const currentPageScope = getRegionScope(firstProduct); // Calculate scope for hierarchy check
       
       setRegionData({
         regionKey,
@@ -81,10 +82,27 @@ export default function RegionProducts() {
       setDataOnlyProducts(dataOnly);
       setFullPackageProducts(fullPackage);
       
-      // NO regional packages for continental/global pages (they are the largest scope)
-      setRegionalPackages([]);
+      // ========== HIERARCHY-AWARE REGIONAL PACKAGES FOR MULTI-REGION PRODUCTS ==========
+      console.log('📏 Current page scope:', currentPageScope);
       
-      return; // Exit early, skip the rest of the logic
+      // Find products with LARGER scope than current page
+      const largerScopeProducts = shopifyProducts.filter(p => {
+        // Don't include products already shown in primary sections
+        if (matchingProducts.includes(p)) return false;
+        
+        const productScope = getRegionScope(p);
+        const isLarger = isLargerScope(productScope, currentPageScope);
+        
+        console.log(`Checking ${p.node.title}: ${productScope} vs ${currentPageScope} = ${isLarger ? 'LARGER' : 'not larger'}`);
+        
+        return isLarger;
+      });
+      
+      console.log('✅ Larger scope regional packages found:', largerScopeProducts.length);
+      
+      setRegionalPackages(largerScopeProducts);
+      
+      return; // Exit early, skip the single-country logic
     }
     
     // ========== CONTINUE WITH EXISTING LOGIC FOR SINGLE/SMALL-MULTI REGIONS ==========
