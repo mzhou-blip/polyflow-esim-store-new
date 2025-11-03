@@ -143,7 +143,7 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
     // Determine region key (used for grouping and navigation)
     let regionKey: string;
     if (countryTags.length > 0) {
-      // Use the country tag as the region key
+      // Use the PRIMARY country tag as the region key
       regionKey = countryTags[0];
     } else {
       // Fallback: derive from product title or region codes
@@ -152,12 +152,21 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
         regionKey = 'GLOBAL';
       } else if (title.includes('AFRICA')) {
         regionKey = 'AFRICA';
-      } else if (title.includes('ASIA')) {
+      } else if (title.includes('ASIA') && !title.includes('MAINLAND')) {
+        // Avoid matching "China mainland" as "Asia"
         regionKey = 'ASIA';
       } else if (title.includes('EUROPE')) {
         regionKey = 'EUROPE';
+      } else if (title.includes('AMERICAS')) {
+        regionKey = 'AMERICAS';
       } else if (regionCodes.length > 0) {
-        regionKey = regionCodes[0];
+        // For multi-region products without a continental identifier,
+        // use a composite key like "CN-HK-MO"
+        if (regionCodes.length <= 5) {
+          regionKey = regionCodes.slice(0, 3).join('-');
+        } else {
+          regionKey = regionCodes[0];
+        }
       } else {
         regionKey = 'UNKNOWN';
       }
@@ -321,4 +330,48 @@ export function getProductImageAlt(product: ShopifyProduct): string {
  */
 export function hasProductImage(product: ShopifyProduct): boolean {
   return product.node.images.edges.length > 0 && !!product.node.images.edges[0]?.node.url;
+}
+
+/**
+ * Determine the scope size of a region/product
+ * Returns: 'single' | 'small-multi' | 'continental' | 'global'
+ */
+export function getRegionScope(product: ShopifyProduct): 'single' | 'small-multi' | 'continental' | 'global' {
+  const title = product.node.title.toUpperCase();
+  const regionCodes = getRegionCodes(product);
+  const coverage = getNetworkCoverage(product);
+  
+  // Global products (120+ countries)
+  if (title.includes('GLOBAL') || regionCodes.length >= 100 || coverage.length >= 100) {
+    return 'global';
+  }
+  
+  // Continental products (10+ countries)
+  if (
+    title.includes('AFRICA') || 
+    title.includes('EUROPE') || 
+    title.includes('ASIA') || 
+    title.includes('AMERICAS') ||
+    regionCodes.length >= 10 ||
+    coverage.length >= 10
+  ) {
+    return 'continental';
+  }
+  
+  // Small multi-region (2-9 countries)
+  if (regionCodes.length > 1 || coverage.length > 1) {
+    return 'small-multi';
+  }
+  
+  // Single country
+  return 'single';
+}
+
+/**
+ * Compare two region scopes to determine hierarchy
+ * Returns true if scope1 is larger than scope2
+ */
+export function isLargerScope(scope1: string, scope2: string): boolean {
+  const hierarchy = ['single', 'small-multi', 'continental', 'global'];
+  return hierarchy.indexOf(scope1) > hierarchy.indexOf(scope2);
 }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/ProductCard";
 import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage } from "@/lib/productDataUtils";
+import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage, getPrimaryFlag, getRegionScope, isLargerScope } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
@@ -25,6 +25,69 @@ export default function RegionProducts() {
     
     console.log('🔍 Filtering products for region:', regionKey);
     console.log('📦 Total products available:', shopifyProducts.length);
+    
+    // ========== SPECIAL HANDLING FOR CONTINENTAL/GLOBAL REGIONS ==========
+    const specialRegions = ['GLOBAL', 'AFRICA', 'ASIA', 'EUROPE', 'AMERICAS'];
+    const isSpecialRegion = specialRegions.includes(regionKey);
+    
+    if (isSpecialRegion) {
+      console.log('🌍 Special region detected:', regionKey);
+      
+      // Filter products by title containing the region name
+      const matchingProducts = shopifyProducts.filter(p => {
+        const title = p.node.title.toUpperCase();
+        return title.includes(regionKey);
+      });
+      
+      console.log('✅ Matching products found:', matchingProducts.length);
+      
+      if (matchingProducts.length === 0) {
+        console.warn('❌ No products found for', regionKey);
+        navigate('/');
+        return;
+      }
+      
+      // Categorize these products into unlimited/data-only/full-package
+      const unlimited: ShopifyProduct[] = [];
+      const dataOnly: ShopifyProduct[] = [];
+      const fullPackage: ShopifyProduct[] = [];
+      
+      matchingProducts.forEach(product => {
+        const type = categorizeProductType(product);
+        if (type === 'unlimited') unlimited.push(product);
+        else if (type === 'calling-sms-data') fullPackage.push(product);
+        else dataOnly.push(product);
+      });
+      
+      // Set region data
+      const firstProduct = matchingProducts[0];
+      const regionCodes = getRegionCodes(firstProduct);
+      const coverage = getNetworkCoverage(firstProduct);
+      
+      setRegionData({
+        regionKey,
+        displayName: getRegionDisplayName(firstProduct),
+        primaryFlag: getPrimaryFlag(firstProduct),
+        regionCodes,
+        coverage,
+        products: matchingProducts as any,
+        productCount: matchingProducts.length,
+        minPrice: Math.min(...matchingProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)),
+        isMultiRegion: true,
+        countryCount: coverage.length
+      });
+      
+      setUnlimitedProducts(unlimited);
+      setDataOnlyProducts(dataOnly);
+      setFullPackageProducts(fullPackage);
+      
+      // NO regional packages for continental/global pages (they are the largest scope)
+      setRegionalPackages([]);
+      
+      return; // Exit early, skip the rest of the logic
+    }
+    
+    // ========== CONTINUE WITH EXISTING LOGIC FOR SINGLE/SMALL-MULTI REGIONS ==========
     
     // STRATEGY 1: Filter products that have this as their PRIMARY country
     const primaryProducts = shopifyProducts.filter(p => {
@@ -93,22 +156,31 @@ export default function RegionProducts() {
       else primaryDataOnly.push(product);
     });
     
-    // Categorize REGIONAL products
-    const regionalUnlimited: ShopifyProduct[] = [];
-    const regionalDataOnly: ShopifyProduct[] = [];
-    const regionalFullPackage: ShopifyProduct[] = [];
+    // ========== HIERARCHY-AWARE REGIONAL PACKAGES FILTERING ==========
     
-    regionalProducts.forEach(product => {
-      const type = categorizeProductType(product);
-      if (type === 'unlimited') regionalUnlimited.push(product);
-      else if (type === 'calling-sms-data') regionalFullPackage.push(product);
-      else regionalDataOnly.push(product);
+    // Determine the scope of the current page
+    const currentPageScope = primaryProducts.length > 0 
+      ? getRegionScope(primaryProducts[0]) 
+      : 'single';
+    
+    console.log('📏 Current page scope:', currentPageScope);
+    
+    // Filter regional packages to only show LARGER scopes
+    const filteredRegionalPackages = regionalProducts.filter(regionalProduct => {
+      const regionalScope = getRegionScope(regionalProduct);
+      const isLarger = isLargerScope(regionalScope, currentPageScope);
+      
+      console.log(`Comparing ${regionalProduct.node.title}: ${regionalScope} vs ${currentPageScope} = ${isLarger}`);
+      
+      return isLarger;
     });
+    
+    console.log('✅ Filtered regional packages:', filteredRegionalPackages.length);
     
     setUnlimitedProducts(primaryUnlimited);
     setDataOnlyProducts(primaryDataOnly);
     setFullPackageProducts(primaryFullPackage);
-    setRegionalPackages(regionalProducts);
+    setRegionalPackages(filteredRegionalPackages);
     
   }, [regionKey, shopifyProducts, navigate]);
 
