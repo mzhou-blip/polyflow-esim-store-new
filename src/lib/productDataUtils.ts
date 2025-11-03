@@ -91,6 +91,22 @@ export function getRegionDisplayName(product: ShopifyProduct): string {
   return product.node.title;
 }
 
+// Extract region name from product title (everything before data amount)
+export function extractRegionNameFromTitle(title: string): string {
+  // Split at data amount pattern like "1GB", "5GB", "20GB"
+  const beforeDataAmount = title.split(/\s+\d+[GM]B/i)[0].trim();
+  
+  if (!beforeDataAmount) return 'UNKNOWN';
+  
+  // Normalize to URL-safe key
+  return beforeDataAmount
+    .toUpperCase()
+    .replace(/[()]/g, '') // Remove parentheses
+    .replace(/[^A-Z0-9]/g, '_') // Replace special chars with underscore
+    .replace(/_+/g, '_') // Collapse multiple underscores
+    .replace(/^_|_$/g, ''); // Remove leading/trailing underscores
+}
+
 // Get best network type from coverage
 export function getBestNetworkType(product: ShopifyProduct): string {
   // Extract from network coverage data
@@ -142,31 +158,21 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
     
     // Determine region key (used for grouping and navigation)
     let regionKey: string;
-    if (countryTags.length > 0) {
-      // Use the PRIMARY country tag as the region key
-      regionKey = countryTags[0];
+    
+    if (isMultiRegion) {
+      // For multi-region products, extract region name from title
+      regionKey = extractRegionNameFromTitle(product.node.title);
+      
+      // Fallback if extraction fails
+      if (regionKey === 'UNKNOWN' || regionKey === '') {
+        regionKey = regionCodes.slice(0, 3).sort().join('-');
+      }
     } else {
-      // Fallback: derive from product title or region codes
-      const title = product.node.title.toUpperCase();
-      if (title.includes('GLOBAL')) {
-        regionKey = 'GLOBAL';
-      } else if (title.includes('AFRICA')) {
-        regionKey = 'AFRICA';
-      } else if (title.includes('ASIA') && !title.includes('MAINLAND')) {
-        // Avoid matching "China mainland" as "Asia"
-        regionKey = 'ASIA';
-      } else if (title.includes('EUROPE')) {
-        regionKey = 'EUROPE';
-      } else if (title.includes('AMERICAS')) {
-        regionKey = 'AMERICAS';
+      // For single-region products, use country tags or first region code
+      if (countryTags.length > 0) {
+        regionKey = countryTags[0];
       } else if (regionCodes.length > 0) {
-        // For multi-region products without a continental identifier,
-        // use a composite key like "CN-HK-MO"
-        if (regionCodes.length <= 5) {
-          regionKey = regionCodes.slice(0, 3).join('-');
-        } else {
-          regionKey = regionCodes[0];
-        }
+        regionKey = regionCodes[0];
       } else {
         regionKey = 'UNKNOWN';
       }

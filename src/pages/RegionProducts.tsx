@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/ProductCard";
 import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage, getPrimaryFlag, getRegionScope, isLargerScope } from "@/lib/productDataUtils";
+import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage, getPrimaryFlag, getRegionScope, isLargerScope, extractRegionNameFromTitle } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
@@ -26,17 +26,17 @@ export default function RegionProducts() {
     console.log('🔍 Filtering products for region:', regionKey);
     console.log('📦 Total products available:', shopifyProducts.length);
     
-    // ========== SPECIAL HANDLING FOR CONTINENTAL/GLOBAL REGIONS ==========
-    const specialRegions = ['GLOBAL', 'AFRICA', 'ASIA', 'EUROPE', 'AMERICAS'];
-    const isSpecialRegion = specialRegions.includes(regionKey);
+    // ========== SPECIAL HANDLING FOR MULTI-REGION PRODUCTS ==========
+    // Multi-region keys are identified by underscores (from extractRegionNameFromTitle)
+    const knownMultiRegions = ['GLOBAL', 'AFRICA', 'ASIA', 'EUROPE', 'AMERICAS'];
+    const isMultiRegionKey = knownMultiRegions.some(k => regionKey?.startsWith(k)) || regionKey?.includes('_');
     
-    if (isSpecialRegion) {
-      console.log('🌍 Special region detected:', regionKey);
+    if (isMultiRegionKey) {
+      console.log('🌍 Multi-region key detected:', regionKey);
       
-      // Filter products by title containing the region name
+      // Filter products by matching extracted region names
       const matchingProducts = shopifyProducts.filter(p => {
-        const title = p.node.title.toUpperCase();
-        return title.includes(regionKey);
+        return extractRegionNameFromTitle(p.node.title) === regionKey;
       });
       
       console.log('✅ Matching products found:', matchingProducts.length);
