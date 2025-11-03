@@ -56,6 +56,7 @@ export default function RegionProducts() {
   const [dataOnlyProducts, setDataOnlyProducts] = useState<ShopifyProduct[]>([]);
   const [fullPackageProducts, setFullPackageProducts] = useState<ShopifyProduct[]>([]);
   const [regionalPackages, setRegionalPackages] = useState<ShopifyProduct[]>([]);
+  const [smallMultiRegionalPackages, setSmallMultiRegionalPackages] = useState<ShopifyProduct[]>([]);
 
   useEffect(() => {
     if (!regionKey || !shopifyProducts) return;
@@ -130,14 +131,13 @@ export default function RegionProducts() {
       return; // Exit early, skip the single-country logic
     }
     
-    // ========== CONTINUE WITH EXISTING LOGIC FOR SINGLE/SMALL-MULTI REGIONS ==========
+    // ========== CONTINUE WITH THREE-TIER LOGIC FOR SINGLE REGIONS ==========
     
-    // STRATEGY 1: Filter products that have this as their PRIMARY country
+    // TIER 1: Filter SINGLE-REGION products only (for primary sections)
     const primaryProducts = shopifyProducts.filter(p => {
       const tags = p.node.tags || [];
       const hasCountryTag = tags.includes(`country:${regionKey}`);
       
-      // Fallback to metafield check if tags aren't set yet
       if (!hasCountryTag) {
         const regionCodes = getRegionCodes(p);
         return regionCodes.length === 1 && regionCodes[0] === regionKey;
@@ -146,48 +146,61 @@ export default function RegionProducts() {
       return hasCountryTag;
     });
     
-    // STRATEGY 2: Filter products that ALSO include this country
-    const regionalProducts = shopifyProducts.filter(p => {
-      const tags = p.node.tags || [];
-      const hasAlsoAvailableTag = tags.includes(`also-available-in:${regionKey}`);
+    // TIER 2: Filter SMALL MULTI-REGION products (2-9 countries including this region)
+    const smallMultiRegionProducts = shopifyProducts.filter(p => {
+      // Skip if already in primary
+      if (primaryProducts.includes(p)) return false;
       
-      // Fallback to metafield check if tags aren't set yet
-      if (!hasAlsoAvailableTag) {
-        const regionCodes = getRegionCodes(p);
-        return regionCodes.length > 1 && regionCodes.includes(regionKey);
-      }
+      const regionCodes = getRegionCodes(p);
+      const includesRegion = regionCodes.includes(regionKey);
+      const isSmallMulti = regionCodes.length >= 2 && regionCodes.length <= 9;
       
-      return hasAlsoAvailableTag;
+      return includesRegion && isSmallMulti;
     });
     
-    console.log('✅ Primary products found:', primaryProducts.length);
-    console.log('✅ Regional packages found:', regionalProducts.length);
+    // TIER 3: Filter LARGE MULTI-REGION products (10+ countries including this region)
+    const largeMultiRegionProducts = shopifyProducts.filter(p => {
+      // Skip if already shown
+      if (primaryProducts.includes(p) || smallMultiRegionProducts.includes(p)) return false;
+      
+      const regionCodes = getRegionCodes(p);
+      const includesRegion = regionCodes.includes(regionKey);
+      const isLargeMulti = regionCodes.length >= 10;
+      
+      return includesRegion && isLargeMulti;
+    });
     
-    const allProducts = [...primaryProducts, ...regionalProducts];
+    console.log('✅ Primary (single-region) products:', primaryProducts.length);
+    console.log('✅ Small multi-region products:', smallMultiRegionProducts.length);
+    console.log('✅ Large multi-region products:', largeMultiRegionProducts.length);
     
-    if (allProducts.length === 0) {
+    if (primaryProducts.length === 0 && smallMultiRegionProducts.length === 0 && largeMultiRegionProducts.length === 0) {
       navigate('/');
       return;
     }
     
-    const firstProduct = allProducts[0];
-    const regionCodes = getRegionCodes(firstProduct);
+    const firstProduct = primaryProducts[0] || smallMultiRegionProducts[0] || largeMultiRegionProducts[0];
+    const regionCodes = [regionKey]; // Single region always
     const coverage = getNetworkCoverage(firstProduct);
     
     setRegionData({
       regionKey,
       displayName: getRegionDisplayName(firstProduct),
-      primaryFlag: getFlagUrl(regionCodes[0] || regionKey),
+      primaryFlag: getFlagUrl(regionKey),
       regionCodes,
-      coverage,
-      products: allProducts as any,
-      productCount: allProducts.length,
-      minPrice: Math.min(...allProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)),
-      isMultiRegion: regionCodes.length > 1,
-      countryCount: regionCodes.length
+      coverage: coverage.filter(c => c.locationCode.toUpperCase() === regionKey),
+      products: [...primaryProducts, ...smallMultiRegionProducts, ...largeMultiRegionProducts] as any,
+      productCount: primaryProducts.length + smallMultiRegionProducts.length + largeMultiRegionProducts.length,
+      minPrice: Math.min(
+        ...primaryProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100),
+        ...smallMultiRegionProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100),
+        ...largeMultiRegionProducts.map(p => parseFloat(p.node.priceRange.minVariantPrice.amount) * 100)
+      ),
+      isMultiRegion: false,
+      countryCount: 1
     });
     
-    // Categorize PRIMARY products
+    // Categorize PRIMARY (single-region) products only
     const primaryUnlimited: ShopifyProduct[] = [];
     const primaryDataOnly: ShopifyProduct[] = [];
     const primaryFullPackage: ShopifyProduct[] = [];
@@ -203,22 +216,11 @@ export default function RegionProducts() {
     setDataOnlyProducts(primaryDataOnly);
     setFullPackageProducts(primaryFullPackage);
     
-    // Find larger regional packages using coverage-based filtering
-    const referenceProduct = primaryProducts.length > 0 
-      ? primaryProducts[0] 
-      : regionalProducts[0];
+    // Set small multi-region packages (2-9 countries)
+    setSmallMultiRegionalPackages(smallMultiRegionProducts);
     
-    if (referenceProduct) {
-      const largerPackages = findLargerRegionalPackages(
-        shopifyProducts,
-        [...primaryProducts, ...regionalProducts],
-        referenceProduct
-      );
-      
-      setRegionalPackages(largerPackages);
-    } else {
-      setRegionalPackages([]);
-    }
+    // Set large multi-region packages (10+ countries)
+    setRegionalPackages(largeMultiRegionProducts);
     
   }, [regionKey, shopifyProducts, navigate]);
 
@@ -336,14 +338,37 @@ export default function RegionProducts() {
         </section>
       )}
       
+      {smallMultiRegionalPackages.length > 0 && (
+        <section className="container py-8 bg-secondary/10">
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold mb-2">
+              Regional Packages Including {regionData.displayName}
+            </h2>
+            <p className="text-muted-foreground">
+              Multi-country packages (2-9 countries) that include {regionData.displayName}
+            </p>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {smallMultiRegionalPackages.map((product) => (
+              <ProductCard 
+                key={product.node.id} 
+                product={product}
+                variant="default"
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      
       {regionalPackages.length > 0 && (
         <section className="container py-8 bg-accent/10">
           <div className="mb-6">
             <h2 className="text-2xl font-bold mb-2">
-              Regional Packages Available in {regionData.displayName}
+              Larger Regional Packages Available in {regionData.displayName}
             </h2>
             <p className="text-muted-foreground">
-              Multi-country packages that include {regionData.displayName} coverage
+              Multi-country packages (10+ countries) that include {regionData.displayName} coverage
             </p>
           </div>
           
