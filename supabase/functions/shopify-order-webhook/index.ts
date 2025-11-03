@@ -1,0 +1,198 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createHmac } from "https://deno.land/std@0.160.0/node/crypto.ts";
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-shopify-hmac-sha256, x-shopify-shop-domain, x-shopify-topic',
+}
+
+const SHOPIFY_WEBHOOK_SECRET = Deno.env.get('SHOPIFY_WEBHOOK_SECRET')
+const ROAM_API_BASE_URL = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
+const ROAM_API_KEY = Deno.env.get('ROAM_API_KEY')
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders })
+  }
+
+  try {
+    console.log('📥 Received Shopify webhook')
+    
+    // 1. VERIFY WEBHOOK SIGNATURE (CRITICAL FOR SECURITY)
+    const hmacHeader = req.headers.get('x-shopify-hmac-sha256')
+    const body = await req.text()
+    
+    if (!hmacHeader || !verifyShopifyWebhook(body, hmacHeader)) {
+      console.error('❌ Invalid webhook signature')
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { 
+        status: 401, 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      })
+    }
+    
+    const shopifyOrder = JSON.parse(body)
+    console.log('✅ Verified webhook for order:', shopifyOrder.order_number)
+    
+    // 2. PARSE SHOPIFY ORDER DATA
+    const orderData: any = {
+      shopify_order_id: shopifyOrder.id.toString(),
+      shopify_order_number: shopifyOrder.order_number.toString(),
+      customer_email: shopifyOrder.email,
+      customer_name: shopifyOrder.customer?.first_name && shopifyOrder.customer?.last_name
+        ? `${shopifyOrder.customer.first_name} ${shopifyOrder.customer.last_name}`
+        : null,
+      total_amount: parseFloat(shopifyOrder.total_price),
+      currency: shopifyOrder.currency,
+      status: 'pending',
+      items: shopifyOrder.line_items.map((item: any) => ({
+        product_id: item.product_id.toString(),
+        product_title: item.name,
+        variant_id: item.variant_id.toString(),
+        variant_title: item.variant_title,
+        variant_sku: item.sku,
+        quantity: item.quantity,
+        price: parseFloat(item.price),
+        currency: shopifyOrder.currency,
+        image_url: null
+      }))
+    }
+    
+    // 3. FIND USER BY EMAIL
+    const supabase = createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!)
+    
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('email', orderData.customer_email)
+      .single()
+    
+    if (profileError || !profile) {
+      console.error('❌ User not found:', orderData.customer_email)
+      return new Response(JSON.stringify({ 
+        error: 'User not found. Customer must have an account.' 
+      }), { 
+        status: 400, 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      })
+    }
+    
+    orderData.user_id = profile.id
+    
+    // 4. CREATE ORDER IN DATABASE
+    const { data: order, error: orderError } = await supabase
+      .from('orders')
+      .insert(orderData)
+      .select('id')
+      .single()
+    
+    if (orderError) {
+      console.error('❌ Failed to create order:', orderError)
+      throw new Error('Failed to create order in database')
+    }
+    
+    console.log('✅ Order created in database:', order.id)
+    
+    // 5. CALL ROAM API FOR FULFILLMENT
+    const products = orderData.items.map((item: any) => ({
+      productCode: item.variant_sku,
+      quantity: item.quantity,
+      expectedPrice: Math.round(parseFloat(item.price) * 100)
+    }))
+    
+    console.log('📞 Calling Roam API with products:', products)
+    
+    const roamResponse = await fetch(
+      `${ROAM_API_BASE_URL}/v1/orders/create`,
+      {
+        method: 'POST',
+        headers: {
+          'X-API-Key': ROAM_API_KEY!,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          idempotencyKey: `shopify-${orderData.shopify_order_id}`,
+          products
+        })
+      }
+    )
+    
+    const roamData = await roamResponse.json()
+    
+    if (!roamData.success) {
+      console.error('❌ Roam API error:', roamData)
+      
+      // Update order status to failed
+      await supabase
+        .from('orders')
+        .update({
+          status: 'failed',
+          last_fulfillment_error: JSON.stringify(roamData),
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', order.id)
+      
+      throw new Error(`Roam API error: ${JSON.stringify(roamData)}`)
+    }
+    
+    const roamOrder = roamData.data.order
+    console.log('✅ Roam order created:', roamOrder.orderId)
+    
+    // 6. UPDATE ORDER WITH ROAM DATA
+    await supabase
+      .from('orders')
+      .update({
+        roam_order_id: roamOrder.orderId,
+        roam_transaction_ref: roamOrder.transactionReference,
+        roam_status: roamOrder.status,
+        roam_items_status: roamOrder.items,
+        estimated_fulfillment_time: roamOrder.estimatedFulfillmentTime,
+        status: 'processing',
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', order.id)
+    
+    console.log('✅ Order updated with Roam data')
+    
+    // 7. TODO: Set up polling or webhook for Roam fulfillment completion
+    // When eSIM codes arrive, update order status to 'completed'
+    // and send email to customer
+    
+    return new Response(JSON.stringify({ 
+      success: true,
+      orderId: order.id,
+      roamOrderId: roamOrder.orderId
+    }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    })
+    
+  } catch (error) {
+    console.error('❌ Webhook processing failed:', error)
+    return new Response(
+      JSON.stringify({ 
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      }),
+      { 
+        status: 500, 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+      }
+    )
+  }
+})
+
+function verifyShopifyWebhook(body: string, hmacHeader: string): boolean {
+  const secret = SHOPIFY_WEBHOOK_SECRET
+  if (!secret) {
+    console.error('❌ SHOPIFY_WEBHOOK_SECRET not configured')
+    return false
+  }
+  
+  const hmac = createHmac('sha256', secret)
+  hmac.update(body)
+  const digest = hmac.digest('base64')
+  
+  return digest === hmacHeader
+}

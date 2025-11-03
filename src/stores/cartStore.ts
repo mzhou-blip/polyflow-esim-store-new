@@ -202,7 +202,7 @@ export const useCartStore = create<CartStore>()(
       },
 
       createCheckout: async () => {
-        const { items, setLoading, setCheckoutUrl } = get();
+        const { items, userId, setLoading, setCheckoutUrl } = get();
         if (items.length === 0) return;
 
         setLoading(true);
@@ -212,8 +212,21 @@ export const useCartStore = create<CartStore>()(
             merchandiseId: item.variantId,
           }));
 
+          // Get user email for checkout
+          const { supabase } = await import('@/integrations/supabase/client');
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('email, full_name')
+            .eq('id', userId)
+            .single();
+
           const cartData = await storefrontApiRequest(CART_CREATE_MUTATION, {
-            input: { lines },
+            input: { 
+              lines,
+              buyerIdentity: {
+                email: profile?.email || ''
+              }
+            },
           });
 
           if (cartData.data.cartCreate.userErrors.length > 0) {

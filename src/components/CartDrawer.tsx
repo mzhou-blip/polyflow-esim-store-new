@@ -35,16 +35,28 @@ export const CartDrawer = () => {
     // Check authentication FIRST
     if (!user) {
       setIsOpen(false);
-      navigate('/auth', { state: { from: { pathname: '/checkout' } } });
+      navigate('/auth', { state: { from: { pathname: '/' } } });
       toast.info('Please sign in to complete your purchase', {
         description: 'Create an account to track your orders and receive eSIM activation codes'
       });
       return;
     }
     
-    // Navigate to test checkout page
-    setIsOpen(false);
-    navigate('/checkout');
+    try {
+      // Create Shopify checkout
+      await createCheckout();
+      
+      const url = useCartStore.getState().checkoutUrl;
+      if (url) {
+        // Redirect to Shopify checkout (real payment processing)
+        window.location.href = url;
+      }
+    } catch (error) {
+      console.error('Checkout failed:', error);
+      toast.error('Failed to create checkout', {
+        description: 'Please try again or contact support'
+      });
+    }
   };
 
   return (
