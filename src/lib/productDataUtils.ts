@@ -163,19 +163,37 @@ export function groupProductsByRegion(products: ShopifyProduct[]): RegionGroup[]
       // For multi-region products, extract region name from title
       regionKey = extractRegionNameFromTitle(product.node.title);
       
-      // Fallback if extraction fails
-      if (regionKey === 'UNKNOWN' || regionKey === '') {
-        regionKey = regionCodes.slice(0, 3).sort().join('-');
+      // Better fallback logic
+      if (!regionKey || regionKey === 'UNKNOWN') {
+        if (regionCodes.length > 0) {
+          // Create stable key from first 3 sorted codes
+          regionKey = regionCodes.slice(0, 3).sort().join('_');
+        } else if (coverage.length > 0) {
+          // Use coverage location codes
+          regionKey = coverage.slice(0, 3).map(c => c.locationCode.toUpperCase()).sort().join('_');
+        } else {
+          // Last resort: first word of title
+          regionKey = product.node.title.split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
+        }
       }
     } else {
-      // For single-region products, use country tags or first region code
+      // For single-region products, prioritize country tags
       if (countryTags.length > 0) {
         regionKey = countryTags[0];
       } else if (regionCodes.length > 0) {
         regionKey = regionCodes[0];
+      } else if (coverage.length > 0) {
+        regionKey = coverage[0].locationCode.toUpperCase();
       } else {
-        regionKey = 'UNKNOWN';
+        // Last resort: first word of title
+        regionKey = product.node.title.split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
       }
+    }
+    
+    // Validate region key (should never be empty)
+    if (!regionKey || regionKey === 'UNKNOWN') {
+      console.warn(`⚠️ Could not generate valid region key for: ${product.node.title}`);
+      regionKey = `PRODUCT_${index}`;
     }
     
     if (index < 3) {
@@ -339,6 +357,41 @@ export function hasProductImage(product: ShopifyProduct): boolean {
 }
 
 /**
+ * Check if product1 has LARGER coverage than product2
+ * Returns true if product1 covers ALL regions of product2 AND MORE
+ * This is the primary method for determining if a product should be shown as a "larger regional package"
+ */
+export function hasLargerCoverage(
+  product1: ShopifyProduct,
+  product2: ShopifyProduct
+): boolean {
+  const regions1 = getRegionCodes(product1);
+  const regions2 = getRegionCodes(product2);
+  
+  // Use network coverage as fallback if region codes missing
+  let codes1: string[], codes2: string[];
+  
+  if (regions1.length === 0 || regions2.length === 0) {
+    const coverage1 = getNetworkCoverage(product1);
+    const coverage2 = getNetworkCoverage(product2);
+    codes1 = coverage1.map(c => c.locationCode.toUpperCase());
+    codes2 = coverage2.map(c => c.locationCode.toUpperCase());
+  } else {
+    codes1 = regions1.map(c => c.toUpperCase());
+    codes2 = regions2.map(c => c.toUpperCase());
+  }
+  
+  // Must cover ALL regions of product2 (superset check)
+  const coversAll = codes2.every(code => codes1.includes(code));
+  
+  // Must cover MORE regions than product2 (proper superset)
+  const coversMore = codes1.length > codes2.length;
+  
+  return coversAll && coversMore;
+}
+
+/**
+ * @deprecated Use hasLargerCoverage() instead - this only checks scope labels, not actual coverage
  * Determine the scope size of a region/product
  * Returns: 'single' | 'small-multi' | 'continental' | 'global'
  */
@@ -374,6 +427,7 @@ export function getRegionScope(product: ShopifyProduct): 'single' | 'small-multi
 }
 
 /**
+ * @deprecated Use hasLargerCoverage() instead - this only compares scope hierarchy, not actual regions
  * Compare two region scopes to determine hierarchy
  * Returns true if scope1 is larger than scope2
  */

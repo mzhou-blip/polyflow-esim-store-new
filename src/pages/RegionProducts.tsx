@@ -4,11 +4,48 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/ProductCard";
 import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage, getPrimaryFlag, getRegionScope, isLargerScope, extractRegionNameFromTitle } from "@/lib/productDataUtils";
+import { categorizeProductType, getFlagUrl, getRegionDisplayName, getRegionCodes, getNetworkCoverage, getPrimaryFlag, hasLargerCoverage, extractRegionNameFromTitle } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
 import { Loader2 } from "lucide-react";
+
+/**
+ * Filter products to find larger regional packages
+ * Returns products that cover ALL regions of the current product AND more
+ */
+function findLargerRegionalPackages(
+  allProducts: ShopifyProduct[],
+  currentProducts: ShopifyProduct[],
+  referenceProduct: ShopifyProduct
+): ShopifyProduct[] {
+  console.group('🔍 Finding Larger Regional Packages');
+  console.log('Reference product:', referenceProduct.node.title);
+  
+  const refRegions = getRegionCodes(referenceProduct);
+  const refCoverage = getNetworkCoverage(referenceProduct);
+  console.log('Reference regions:', refRegions.length > 0 ? refRegions : refCoverage.map(c => c.locationCode));
+  
+  const result = allProducts.filter(p => {
+    // Don't include products already shown
+    if (currentProducts.includes(p)) return false;
+    
+    const hasLarger = hasLargerCoverage(p, referenceProduct);
+    
+    if (hasLarger) {
+      const pRegions = getRegionCodes(p);
+      const pCoverage = getNetworkCoverage(p);
+      console.log(`  ✅ ${p.node.title} (${pRegions.length || pCoverage.length} regions)`);
+    }
+    
+    return hasLarger;
+  });
+  
+  console.log(`✅ Found ${result.length} larger coverage packages`);
+  console.groupEnd();
+  
+  return result;
+}
 
 export default function RegionProducts() {
   const { regionKey } = useParams<{ regionKey: string }>();
@@ -63,7 +100,6 @@ export default function RegionProducts() {
       const firstProduct = matchingProducts[0];
       const regionCodes = getRegionCodes(firstProduct);
       const coverage = getNetworkCoverage(firstProduct);
-      const currentPageScope = getRegionScope(firstProduct); // Calculate scope for hierarchy check
       
       setRegionData({
         regionKey,
@@ -82,25 +118,14 @@ export default function RegionProducts() {
       setDataOnlyProducts(dataOnly);
       setFullPackageProducts(fullPackage);
       
-      // ========== HIERARCHY-AWARE REGIONAL PACKAGES FOR MULTI-REGION PRODUCTS ==========
-      console.log('📏 Current page scope:', currentPageScope);
+      // Find larger regional packages using coverage-based filtering
+      const largerPackages = findLargerRegionalPackages(
+        shopifyProducts,
+        matchingProducts,
+        firstProduct
+      );
       
-      // Find products with LARGER scope than current page
-      const largerScopeProducts = shopifyProducts.filter(p => {
-        // Don't include products already shown in primary sections
-        if (matchingProducts.includes(p)) return false;
-        
-        const productScope = getRegionScope(p);
-        const isLarger = isLargerScope(productScope, currentPageScope);
-        
-        console.log(`Checking ${p.node.title}: ${productScope} vs ${currentPageScope} = ${isLarger ? 'LARGER' : 'not larger'}`);
-        
-        return isLarger;
-      });
-      
-      console.log('✅ Larger scope regional packages found:', largerScopeProducts.length);
-      
-      setRegionalPackages(largerScopeProducts);
+      setRegionalPackages(largerPackages);
       
       return; // Exit early, skip the single-country logic
     }
@@ -174,31 +199,26 @@ export default function RegionProducts() {
       else primaryDataOnly.push(product);
     });
     
-    // ========== HIERARCHY-AWARE REGIONAL PACKAGES FILTERING ==========
-    
-    // Determine the scope of the current page
-    const currentPageScope = primaryProducts.length > 0 
-      ? getRegionScope(primaryProducts[0]) 
-      : 'single';
-    
-    console.log('📏 Current page scope:', currentPageScope);
-    
-    // Filter regional packages to only show LARGER scopes
-    const filteredRegionalPackages = regionalProducts.filter(regionalProduct => {
-      const regionalScope = getRegionScope(regionalProduct);
-      const isLarger = isLargerScope(regionalScope, currentPageScope);
-      
-      console.log(`Comparing ${regionalProduct.node.title}: ${regionalScope} vs ${currentPageScope} = ${isLarger}`);
-      
-      return isLarger;
-    });
-    
-    console.log('✅ Filtered regional packages:', filteredRegionalPackages.length);
-    
     setUnlimitedProducts(primaryUnlimited);
     setDataOnlyProducts(primaryDataOnly);
     setFullPackageProducts(primaryFullPackage);
-    setRegionalPackages(filteredRegionalPackages);
+    
+    // Find larger regional packages using coverage-based filtering
+    const referenceProduct = primaryProducts.length > 0 
+      ? primaryProducts[0] 
+      : regionalProducts[0];
+    
+    if (referenceProduct) {
+      const largerPackages = findLargerRegionalPackages(
+        shopifyProducts,
+        [...primaryProducts, ...regionalProducts],
+        referenceProduct
+      );
+      
+      setRegionalPackages(largerPackages);
+    } else {
+      setRegionalPackages([]);
+    }
     
   }, [regionKey, shopifyProducts, navigate]);
 
