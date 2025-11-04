@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Loader2, ArrowLeft, Package, Search, Calendar } from 'lucide-react';
+import { Loader2, ArrowLeft, Package, Search, Calendar, CheckCircle2, Clock } from 'lucide-react';
 import { format } from 'date-fns';
+import { useOrderPolling } from '@/hooks/useOrderPolling';
+import { toast } from 'sonner';
 
 interface Order {
   id: string;
@@ -25,6 +27,38 @@ const Orders = () => {
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<Order[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isReturningFromCheckout = searchParams.get('checkout') === 'success';
+  const [pollingEnabled, setPollingEnabled] = useState(isReturningFromCheckout);
+
+  // Poll for new orders when returning from checkout
+  const pollingState = useOrderPolling({
+    enabled: pollingEnabled,
+    userId: user?.id,
+    onOrderFound: (orderId) => {
+      console.log('Order found:', orderId);
+      toast.success('Order Confirmed!', {
+        description: 'Your order has been successfully processed.',
+        icon: <CheckCircle2 className="h-5 w-5" />,
+      });
+      // Reload orders to show the new one
+      loadOrders();
+      // Clear checkout param
+      setSearchParams({});
+    },
+  });
+
+  // Show timeout message
+  useEffect(() => {
+    if (pollingState.timedOut) {
+      toast.info('Order Processing', {
+        description: 'Your order is being processed. It may take a few minutes to appear.',
+        icon: <Clock className="h-5 w-5" />,
+        duration: 5000,
+      });
+      setPollingEnabled(false);
+    }
+  }, [pollingState.timedOut]);
 
   useEffect(() => {
     loadOrders();
@@ -70,10 +104,21 @@ const Orders = () => {
     }
   };
 
-  if (loading) {
+  // Show loading spinner during initial load OR when polling
+  if (loading || pollingState.isPolling) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-12 h-12 animate-spin text-primary" />
+        <div className="text-center space-y-4">
+          <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto" />
+          {pollingState.isPolling && (
+            <div className="space-y-2">
+              <p className="text-lg font-semibold">Processing your order...</p>
+              <p className="text-sm text-muted-foreground">
+                Attempt {pollingState.attempts} of 15
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     );
   }

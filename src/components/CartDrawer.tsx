@@ -48,8 +48,9 @@ export const CartDrawer = () => {
       
       const url = useCartStore.getState().checkoutUrl;
       if (url) {
-        // Redirect to Shopify checkout (real payment processing)
-        window.location.href = url;
+        // Redirect to Shopify checkout with return URL
+        const currentOrigin = window.location.origin;
+        window.location.href = `${url}&return_url=${encodeURIComponent(currentOrigin + '/orders?checkout=success')}`;
       }
     } catch (error) {
       console.error('Checkout failed:', error);

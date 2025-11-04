@@ -1,6 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { createHmac } from "https://deno.land/std@0.160.0/node/crypto.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -25,7 +24,7 @@ serve(async (req) => {
     const hmacHeader = req.headers.get('x-shopify-hmac-sha256')
     const body = await req.text()
     
-    if (!hmacHeader || !verifyShopifyWebhook(body, hmacHeader)) {
+    if (!hmacHeader || !(await verifyShopifyWebhook(body, hmacHeader))) {
       console.error('❌ Invalid webhook signature')
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { 
         status: 401, 
@@ -80,6 +79,24 @@ serve(async (req) => {
     }
     
     orderData.user_id = profile.id
+    
+    // Check if order already exists (prevent duplicates)
+    const { data: existingOrder } = await supabase
+      .from('orders')
+      .select('id')
+      .eq('shopify_order_id', orderData.shopify_order_id)
+      .single()
+
+    if (existingOrder) {
+      console.log('⚠️ Order already exists:', existingOrder.id)
+      return new Response(JSON.stringify({ 
+        success: true,
+        orderId: existingOrder.id,
+        message: 'Order already processed'
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      })
+    }
     
     // 4. CREATE ORDER IN DATABASE
     const { data: order, error: orderError } = await supabase
@@ -183,16 +200,40 @@ serve(async (req) => {
   }
 })
 
-function verifyShopifyWebhook(body: string, hmacHeader: string): boolean {
+async function verifyShopifyWebhook(body: string, hmacHeader: string): Promise<boolean> {
   const secret = SHOPIFY_WEBHOOK_SECRET
   if (!secret) {
     console.error('❌ SHOPIFY_WEBHOOK_SECRET not configured')
     return false
   }
   
-  const hmac = createHmac('sha256', secret)
-  hmac.update(body)
-  const digest = hmac.digest('base64')
-  
-  return digest === hmacHeader
+  try {
+    // Use Web Crypto API (Deno-native, works in edge runtime)
+    const encoder = new TextEncoder()
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    )
+    
+    const signature = await crypto.subtle.sign(
+      'HMAC',
+      key,
+      encoder.encode(body)
+    )
+    
+    // Convert to base64 for comparison
+    const digest = btoa(String.fromCharCode(...new Uint8Array(signature)))
+    
+    const isValid = digest === hmacHeader
+    if (!isValid) {
+      console.error('❌ HMAC mismatch - webhook signature invalid')
+    }
+    return isValid
+  } catch (error) {
+    console.error('❌ HMAC verification error:', error)
+    return false
+  }
 }
