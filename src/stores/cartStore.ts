@@ -121,8 +121,25 @@ export const useCartStore = create<CartStore>()(
         });
       },
 
-      clearCart: () => {
+      clearCart: async () => {
+        const { userId } = get();
+        
+        // Clear from state
         set({ items: [], cartId: null, checkoutUrl: null });
+        
+        // Clear from database if user is logged in
+        if (userId) {
+          try {
+            const { supabase } = await import('@/integrations/supabase/client');
+            await supabase
+              .from('cart_items')
+              .delete()
+              .eq('user_id', userId);
+            console.log('✅ Cart cleared from database');
+          } catch (error) {
+            console.error('Error clearing cart from database:', error);
+          }
+        }
       },
 
       setCartId: (cartId) => set({ cartId }),

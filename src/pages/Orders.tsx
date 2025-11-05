@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useCartStore } from '@/stores/cartStore';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -62,6 +63,16 @@ const Orders = () => {
 
   useEffect(() => {
     loadOrders();
+    
+    // Clear cart when user visits orders page
+    // Check for pendingCheckout flag to clear cart after successful Shopify checkout
+    const hasPendingCheckout = localStorage.getItem('pendingCheckout') === 'true';
+    if (hasPendingCheckout) {
+      const { clearCart } = useCartStore.getState();
+      clearCart();
+      localStorage.removeItem('pendingCheckout');
+      console.log('✅ Cart cleared after checkout');
+    }
   }, [user]);
 
   const loadOrders = async () => {

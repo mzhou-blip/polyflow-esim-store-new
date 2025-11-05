@@ -48,9 +48,11 @@ export const CartDrawer = () => {
       
       const url = useCartStore.getState().checkoutUrl;
       if (url) {
-        // Redirect to Shopify checkout with return URL
-        const currentOrigin = window.location.origin;
-        window.location.href = `${url}&return_url=${encodeURIComponent(currentOrigin + '/orders?checkout=success')}`;
+        // Set localStorage flag to detect return from checkout
+        localStorage.setItem('pendingCheckout', 'true');
+        
+        // Redirect to Shopify checkout (Storefront API doesn't support return_url parameter)
+        window.location.href = url;
       }
     } catch (error) {
       console.error('Checkout failed:', error);

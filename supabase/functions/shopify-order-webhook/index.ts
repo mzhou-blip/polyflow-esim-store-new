@@ -112,6 +112,14 @@ serve(async (req) => {
     
     console.log('✅ Order created in database:', order.id)
     
+    // Clear user's cart from database after successful order creation
+    await supabase
+      .from('cart_items')
+      .delete()
+      .eq('user_id', orderData.user_id)
+    
+    console.log('✅ Cart cleared for user:', orderData.user_id)
+    
     // 5. CALL ROAM API FOR FULFILLMENT
     const products = orderData.items.map((item: any) => ({
       productCode: item.variant_sku,
@@ -130,7 +138,7 @@ serve(async (req) => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          idempotencyKey: `shopify-${orderData.shopify_order_id}`,
+          idempotencyKey: order.id, // Use database UUID for proper idempotency
           products
         })
       }
