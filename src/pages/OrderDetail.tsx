@@ -39,10 +39,22 @@ const OrderDetail = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [order, setOrder] = useState<OrderData | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [triggering, setTriggering] = useState(false);
 
   useEffect(() => {
     loadOrder();
+    checkAdminStatus();
   }, [id, user]);
+
+  const checkAdminStatus = async () => {
+    if (!user) return;
+    
+    const { data } = await supabase
+      .rpc('has_role', { _user_id: user.id, _role: 'admin' });
+    
+    setIsAdmin(data || false);
+  };
 
   const loadOrder = async () => {
     if (!user || !id) return;
@@ -125,6 +137,33 @@ const OrderDetail = () => {
     }
   };
 
+  const triggerManualFulfillment = async () => {
+    if (!user || !id) return;
+    
+    setTriggering(true);
+    toast.loading('Triggering manual fulfillment...');
+    
+    try {
+      const { data, error } = await supabase.functions.invoke('roam-manual-fulfillment', {
+        body: { orderId: id }
+      });
+      
+      if (error) throw error;
+      
+      if (data?.success) {
+        toast.success('Fulfillment triggered! Refreshing order...');
+        await loadOrder();
+      } else {
+        toast.error(data?.error || 'Failed to trigger fulfillment');
+      }
+    } catch (error: any) {
+      console.error('Manual fulfillment error:', error);
+      toast.error(error.message || 'Failed to trigger fulfillment');
+    } finally {
+      setTriggering(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -169,6 +208,26 @@ const OrderDetail = () => {
           <Badge variant={getStatusColor(order.status)}>
             {order.status}
           </Badge>
+          {isAdmin && (order.status === 'processing' || order.status === 'failed') && (
+            <Button 
+              onClick={triggerManualFulfillment}
+              disabled={triggering}
+              variant="outline"
+              size="sm"
+            >
+              {triggering ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Triggering...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Trigger Fulfillment
+                </>
+              )}
+            </Button>
+          )}
         </div>
 
         {/* Pending Order Status */}
