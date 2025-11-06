@@ -123,8 +123,7 @@ serve(async (req) => {
     // 5. CALL ROAM API FOR FULFILLMENT
     const products = orderData.items.map((item: any) => ({
       productCode: item.variant_sku,
-      quantity: item.quantity,
-      expectedPrice: Math.round(parseFloat(item.price) * 100)
+      quantity: item.quantity
     }))
     
     console.log('📞 Calling Roam API with products:', products)
