@@ -122,7 +122,9 @@ export const useCartStore = create<CartStore>()(
       },
 
       clearCart: async () => {
-        const { userId } = get();
+        const { userId, items } = get();
+        
+        console.log('🗑️ Clearing cart...', { userId, itemCount: items.length });
         
         // Clear from state
         set({ items: [], cartId: null, checkoutUrl: null });
@@ -131,15 +133,22 @@ export const useCartStore = create<CartStore>()(
         if (userId) {
           try {
             const { supabase } = await import('@/integrations/supabase/client');
-            await supabase
+            const { error } = await supabase
               .from('cart_items')
               .delete()
               .eq('user_id', userId);
-            console.log('✅ Cart cleared from database');
+            
+            if (error) {
+              console.error('❌ Error clearing cart from database:', error);
+            } else {
+              console.log('✅ Cart cleared from database');
+            }
           } catch (error) {
-            console.error('Error clearing cart from database:', error);
+            console.error('❌ Error clearing cart from database:', error);
           }
         }
+        
+        console.log('✅ Cart cleared from localStorage');
       },
 
       setCartId: (cartId) => set({ cartId }),

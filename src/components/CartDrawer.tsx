@@ -51,8 +51,11 @@ export const CartDrawer = () => {
         // Set localStorage flag to detect return from checkout
         localStorage.setItem('pendingCheckout', 'true');
         
-        // Redirect to Shopify checkout (Storefront API doesn't support return_url parameter)
-        window.location.href = url;
+        // Open Shopify checkout in new tab (best practice)
+        window.open(url, '_blank');
+        
+        // Close cart drawer immediately
+        setIsOpen(false);
       }
     } catch (error) {
       console.error('Checkout failed:', error);
