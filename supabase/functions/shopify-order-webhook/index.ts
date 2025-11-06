@@ -46,17 +46,18 @@ serve(async (req) => {
       total_amount: parseFloat(shopifyOrder.total_price),
       currency: shopifyOrder.currency,
       status: 'pending',
-      items: shopifyOrder.line_items.map((item: any) => ({
-        product_id: item.product_id.toString(),
-        product_title: item.name,
-        variant_id: item.variant_id.toString(),
-        variant_title: item.variant_title,
-        variant_sku: item.sku,
-        quantity: item.quantity,
-        price: parseFloat(item.price),
-        currency: shopifyOrder.currency,
-        image_url: null
-      }))
+    items: shopifyOrder.line_items.map((item: any) => ({
+      product_id: item.product_id.toString(),
+      product_title: item.name,
+      variant_id: item.variant_id.toString(),
+      variant_title: item.variant_title,
+      variant_sku: item.sku,
+      line_item_id: item.id.toString(), // Store Shopify's line item ID for fulfillment
+      quantity: item.quantity,
+      price: parseFloat(item.price),
+      currency: shopifyOrder.currency,
+      image_url: null
+    }))
     }
     
     // 3. FIND USER BY EMAIL

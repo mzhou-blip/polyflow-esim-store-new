@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
+import { fulfillShopifyOrder } from '../_shared/shopify-fulfillment.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -209,6 +210,40 @@ Deno.serve(async (req) => {
     }
 
     console.log('✅ Order updated successfully with eSIM details')
+
+    // Fulfill the Shopify order
+    if (order.shopify_order_id) {
+      console.log('📦 Fulfilling Shopify order:', order.shopify_order_id)
+      
+      const fulfillmentResult = await fulfillShopifyOrder(
+        order.shopify_order_id,
+        order.items
+      )
+      
+      if (fulfillmentResult.success) {
+        console.log('✅ Shopify order fulfilled successfully')
+        
+        // Update fulfillment_status in database
+        await supabase
+          .from('orders')
+          .update({ 
+            fulfillment_status: 'fulfilled',
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', order.id)
+      } else {
+        console.error('⚠️ Shopify fulfillment failed:', fulfillmentResult.error)
+        
+        // Continue anyway - order is completed in our system
+        await supabase
+          .from('orders')
+          .update({ 
+            last_fulfillment_error: `Shopify fulfillment failed: ${fulfillmentResult.error}`,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', order.id)
+      }
+    }
 
     return new Response(
       JSON.stringify({
