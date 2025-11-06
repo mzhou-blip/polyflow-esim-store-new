@@ -74,7 +74,7 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
               </h3>
               {region.isMultiRegion && (
                 <Badge variant="secondary" className="text-xs">
-                  {region.countryCount} countries
+                  {region.countryCount} areas
                 </Badge>
               )}
             </div>
