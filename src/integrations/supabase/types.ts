@@ -79,6 +79,7 @@ export type Database = {
           idempotency_key: string | null
           items: Json
           last_fulfillment_error: string | null
+          last_manual_check_at: string | null
           roam_items_status: Json | null
           roam_order_id: string | null
           roam_status: string | null
@@ -108,6 +109,7 @@ export type Database = {
           idempotency_key?: string | null
           items: Json
           last_fulfillment_error?: string | null
+          last_manual_check_at?: string | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null
@@ -137,6 +139,7 @@ export type Database = {
           idempotency_key?: string | null
           items?: Json
           last_fulfillment_error?: string | null
+          last_manual_check_at?: string | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null

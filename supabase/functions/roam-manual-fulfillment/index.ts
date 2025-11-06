@@ -14,6 +14,35 @@ Deno.serve(async (req) => {
   try {
     console.log('🔧 Manual fulfillment triggered')
     
+    // Get user from JWT token
+    const authHeader = req.headers.get('authorization')
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    
+    // Create client with user's token for authorization
+    const userSupabase = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    })
+    
+    const { data: { user }, error: userError } = await userSupabase.auth.getUser()
+    if (userError || !user) {
+      console.error('❌ Invalid user token:', userError)
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+    
+    console.log('👤 User ID:', user.id)
+    
     // Parse request body
     const { orderId } = await req.json()
     console.log('📥 Order ID:', orderId)
@@ -25,8 +54,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    // Use service role key for database operations
     const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
     // Get order from database
@@ -44,6 +72,41 @@ Deno.serve(async (req) => {
         { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
+
+    // Authorization: User can only check their own orders
+    if (order.user_id !== user.id) {
+      console.error('❌ Unauthorized: User trying to access another user\'s order')
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Rate limiting: Check if user checked too recently
+    if (order.last_manual_check_at) {
+      const lastCheckTime = new Date(order.last_manual_check_at).getTime()
+      const now = Date.now()
+      const timeSinceLastCheck = (now - lastCheckTime) / 1000 // seconds
+      
+      if (timeSinceLastCheck < 20) {
+        const waitTime = Math.ceil(20 - timeSinceLastCheck)
+        console.log(`⏱️ Rate limit: User must wait ${waitTime} more seconds`)
+        return new Response(
+          JSON.stringify({ 
+            success: false, 
+            error: `Please wait ${waitTime} seconds before checking again`,
+            rateLimited: true
+          }),
+          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
+
+    // Update last check timestamp
+    await supabase
+      .from('orders')
+      .update({ last_manual_check_at: new Date().toISOString() })
+      .eq('id', orderId)
 
     console.log('✅ Order found:', {
       id: order.id,

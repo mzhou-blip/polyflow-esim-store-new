@@ -106,22 +106,54 @@ const OrderDetail = () => {
     };
   };
 
-  const refreshOrder = async () => {
+  const checkOrderStatus = async () => {
     if (!user || !id) return;
     
     setRefreshing(true);
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .single();
     
-    setRefreshing(false);
-    
-    if (!error && data) {
-      setOrder(data as OrderData);
-      toast.success('Order status updated');
+    try {
+      const { data, error } = await supabase.functions.invoke('roam-manual-fulfillment', {
+        body: { orderId: id }
+      });
+      
+      if (error) {
+        console.error('Error checking status:', error);
+        if (error.message?.includes('wait') || error.message?.includes('seconds')) {
+          toast.error(error.message);
+        } else {
+          toast.error('Failed to check status. Please try again.');
+        }
+        setRefreshing(false);
+        return;
+      }
+      
+      if (!data.success) {
+        if (data.rateLimited) {
+          toast.error(data.error);
+        } else if (data.error?.includes('not ready') || data.error?.includes('processing')) {
+          toast.info('Order is still being processed by Roam. Please check back in a few minutes.');
+        } else {
+          toast.error(data.error || 'Failed to check order status');
+        }
+        setRefreshing(false);
+        return;
+      }
+      
+      // Reload order from database to show updated data
+      await loadOrder();
+      setRefreshing(false);
+      
+      if (data.order?.status === 'completed') {
+        toast.success('✅ eSIM codes retrieved! Your order is ready.');
+      } else if (data.order?.status === 'processing') {
+        toast.info('Order checked. Still being prepared by Roam.');
+      } else {
+        toast.success('Order status updated');
+      }
+    } catch (error) {
+      console.error('Error checking order status:', error);
+      toast.error('Failed to check order status');
+      setRefreshing(false);
     }
   };
 
@@ -220,7 +252,7 @@ const OrderDetail = () => {
                 Your eSIM codes will appear here when ready. You can refresh this page to check the status.
               </p>
               <Button 
-                onClick={refreshOrder} 
+                onClick={checkOrderStatus} 
                 disabled={refreshing}
                 variant="outline"
                 className="w-full"
@@ -228,12 +260,12 @@ const OrderDetail = () => {
                 {refreshing ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Checking Status...
+                    Checking with Roam...
                   </>
                 ) : (
                   <>
                     <RefreshCw className="w-4 h-4 mr-2" />
-                    Check Status
+                    Check with Roam
                   </>
                 )}
               </Button>
@@ -268,7 +300,7 @@ const OrderDetail = () => {
               
               {getErrorDetails(order)?.showRefresh && (
                 <Button 
-                  onClick={refreshOrder} 
+                  onClick={checkOrderStatus} 
                   disabled={refreshing}
                   variant="outline"
                   className="w-full"
@@ -276,12 +308,12 @@ const OrderDetail = () => {
                   {refreshing ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Checking Status...
+                      Checking with Roam...
                     </>
                   ) : (
                     <>
                       <RefreshCw className="w-4 h-4 mr-2" />
-                      Check Status
+                      Retry with Roam
                     </>
                   )}
                 </Button>
