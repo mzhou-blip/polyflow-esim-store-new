@@ -3,6 +3,15 @@ project_id = "ddspimcttvpgelogsvxp"
 [functions.roam-create-order]
 verify_jwt = true
 
+[functions.roam-fulfillment-webhook]
+verify_jwt = false
+
+[functions.roam-get-order]
+verify_jwt = true
+
+[functions.roam-manual-fulfillment]
+verify_jwt = true
+
 [functions.shopify-diagnose-metafields]
 verify_jwt = false
 
