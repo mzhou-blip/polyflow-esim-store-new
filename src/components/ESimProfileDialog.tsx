@@ -226,7 +226,9 @@ export const ESimProfileDialog = ({
                 )}
                 {esim.expiresAt && (
                   <div>
-                    <p className="text-muted-foreground">Expires</p>
+                    <p className="text-muted-foreground">
+                      {esim.status.toLowerCase() === 'new' ? 'Activate By' : 'Expires'}
+                    </p>
                     <p>{format(new Date(esim.expiresAt), 'PPp')}</p>
                   </div>
                 )}

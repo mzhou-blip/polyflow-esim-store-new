@@ -72,7 +72,9 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>Order #{esim.shopifyOrderNumber || 'N/A'}</span>
           {esim.expiresAt && (
-            <span>Expires: {format(new Date(esim.expiresAt), 'MMM d, yyyy')}</span>
+            <span>
+              {esim.status.toLowerCase() === 'new' ? 'Activate By' : 'Expires'}: {format(new Date(esim.expiresAt), 'MMM d, yyyy')}
+            </span>
           )}
         </div>
 
