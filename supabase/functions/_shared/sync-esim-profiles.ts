@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
-import { parseLPA, parseProductCode, determineStatus } from './esim-utils.ts'
+import { parseLPA, parseProductCode } from './esim-utils.ts'
 
 interface SyncResult {
   success: boolean
@@ -104,15 +104,7 @@ export async function syncEsimProfilesFromRoam(
           const productCode = item.productCode || ''
           const parsedProduct = parseProductCode(productCode)
 
-          // Determine status
-          const status = determineStatus(
-            profile.status,
-            profile.activatedAt,
-            profile.expiresAt,
-            profile.dataRemaining
-          )
-
-          // Prepare eSIM profile data
+          // Prepare eSIM profile data - use Roam status directly
           const esimProfileData = {
             user_id: userId,
             order_id: orderId,
@@ -126,14 +118,12 @@ export async function syncEsimProfilesFromRoam(
             duration_unit: parsedProduct?.durationUnit || item.durationUnit || 'DAY',
             price_amount: item.unitPrice || 0,
             price_currency: order.currency || 'USD',
-            status,
-            roam_status: profile.status,
+            status: profile.status, // Direct Roam status
             iccid: profile.iccid,
             lpa_string: profile.activationCode,
             smdp_address: lpaData.smdpAddress || null,
             ios_activation_code: lpaData.iosActivationCode || null,
             qr_code_url: profile.qrCodeUrl || null,
-            display_id: profile.displayId || profile.iccid.slice(-8),
             data_remaining_bytes: profile.dataRemaining || null,
             usage_data: null,
             purchased_at: dbOrder?.created_at || new Date().toISOString(),

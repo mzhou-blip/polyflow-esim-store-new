@@ -3,11 +3,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Copy, Download, Share2, RefreshCw, Loader2 } from "lucide-react";
-import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, formatBytes, getRegionFlagUrl } from "@/lib/esimDataMapper";
+import { Copy, Download, Share2, RefreshCw, Loader2, Info } from "lucide-react";
+import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, formatBytes, getRegionFlagUrl, getStatusDescription, isActiveStatus } from "@/lib/esimDataMapper";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface ESimProfileDialogProps {
   esim: ParsedESimProfile | null;
@@ -164,7 +165,19 @@ export const ESimProfileDialog = ({
               )}
               <div>
                 <p className="text-muted-foreground">Status</p>
-                <p>{getStatusDisplayText(esim.status)}</p>
+                <div className="flex items-center gap-2">
+                  <span>{getStatusDisplayText(esim.status)}</span>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info className="h-3 w-3 text-muted-foreground cursor-help" />
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p className="text-xs max-w-xs">{getStatusDescription(esim.status)}</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </div>
               </div>
               {esim.lastSyncedAt && (
                 <div>

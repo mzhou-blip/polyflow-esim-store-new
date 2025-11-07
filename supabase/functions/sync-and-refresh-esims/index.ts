@@ -1,6 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { syncEsimProfilesFromRoam } from '../_shared/sync-esim-profiles.ts'
-import { determineStatus } from '../_shared/esim-utils.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -168,19 +167,11 @@ Deno.serve(async (req) => {
           
           const esim = roamData.data.esim
           
-          // Update profile with latest data
-          const newStatus = determineStatus(
-            esim.status,
-            esim.activatedAt,
-            esim.expiresAt,
-            esim.dataRemaining
-          )
-          
+          // Update profile with latest Roam status directly
           const { error: updateError } = await supabase
             .from('esim_profiles')
             .update({
-              status: newStatus,
-              roam_status: esim.status,
+              status: esim.status, // Direct Roam status
               data_remaining_bytes: esim.dataRemaining || null,
               activated_at: esim.activatedAt || profile.activated_at,
               expires_at: esim.expiresAt || profile.expires_at,

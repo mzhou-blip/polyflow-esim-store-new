@@ -69,45 +69,7 @@ export function parseProductCode(productCode: string): ParsedProductCode | null 
   };
 }
 
-// Determine eSIM status based on various flags and dates
-export function determineStatus(
-  roamStatus?: string,
-  activatedAt?: string | null,
-  expiresAt?: string | null,
-  dataRemainingBytes?: number | null
-): string {
-  // If expired by date
-  if (expiresAt && new Date(expiresAt) < new Date()) {
-    return 'expired';
-  }
-
-  // If no data remaining
-  if (dataRemainingBytes !== undefined && dataRemainingBytes !== null && dataRemainingBytes <= 0) {
-    return 'depleted';
-  }
-
-  // If activated
-  if (activatedAt) {
-    return 'active';
-  }
-
-  // Check Roam status
-  if (roamStatus) {
-    const status = roamStatus.toLowerCase();
-    if (status.includes('active') || status.includes('installed')) {
-      return 'active';
-    }
-    if (status.includes('expired')) {
-      return 'expired';
-    }
-    if (status.includes('error') || status.includes('failed')) {
-      return 'failed';
-    }
-  }
-
-  // Default to pending
-  return 'pending';
-}
+// determineStatus function removed - we now use Roam status directly
 
 // Format data display
 export function formatDataDisplay(amount: number, unit: string): string {

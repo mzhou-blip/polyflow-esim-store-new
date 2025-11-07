@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Eye, Share2, RefreshCw, Loader2 } from "lucide-react";
-import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, getRegionFlagUrl } from "@/lib/esimDataMapper";
+import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, getRegionFlagUrl, isActiveStatus } from "@/lib/esimDataMapper";
 import { format } from "date-fns";
 
 interface ESimProfileCardProps {
@@ -55,7 +55,7 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
           </div>
           
           {/* Data Remaining Progress Bar (only for active status) */}
-          {esim.status === 'active' && esim.dataRemainingBytes !== null && (
+          {isActiveStatus(esim.status) && esim.dataRemainingBytes !== null && (
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">Data Remaining</span>

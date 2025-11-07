@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Search, Grid3x3, List, Loader2 } from "lucide-react";
-import { ParsedESimProfile, mapDatabaseToUI } from "@/lib/esimDataMapper";
+import { ParsedESimProfile, mapDatabaseToUI, isActiveStatus, isEndedStatus } from "@/lib/esimDataMapper";
 import { toast } from "sonner";
 
 const MyESims = () => {
@@ -110,10 +110,12 @@ const MyESims = () => {
 
     // Status filter
     if (statusFilter !== "all") {
-      if (statusFilter === "expired") {
-        filtered = filtered.filter(esim => esim.status === 'expired' || esim.status === 'depleted');
-      } else {
-        filtered = filtered.filter(esim => esim.status === statusFilter);
+      if (statusFilter === "active") {
+        filtered = filtered.filter(esim => isActiveStatus(esim.status));
+      } else if (statusFilter === "pending") {
+        filtered = filtered.filter(esim => esim.status.toLowerCase() === 'new');
+      } else if (statusFilter === "expired") {
+        filtered = filtered.filter(esim => isEndedStatus(esim.status));
       }
     }
 
@@ -278,8 +280,8 @@ const MyESims = () => {
               <TabsList>
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="active">Active</TabsTrigger>
-                <TabsTrigger value="pending">Pending</TabsTrigger>
-                <TabsTrigger value="expired">Expired</TabsTrigger>
+                <TabsTrigger value="pending">Ready</TabsTrigger>
+                <TabsTrigger value="expired">Ended</TabsTrigger>
               </TabsList>
             </Tabs>
 

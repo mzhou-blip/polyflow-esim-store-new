@@ -87,7 +87,6 @@ export type Database = {
           qr_code_url: string | null
           region: string
           region_code: string | null
-          roam_status: string | null
           smdp_address: string | null
           status: string
           updated_at: string | null
@@ -118,7 +117,6 @@ export type Database = {
           qr_code_url?: string | null
           region: string
           region_code?: string | null
-          roam_status?: string | null
           smdp_address?: string | null
           status?: string
           updated_at?: string | null
@@ -149,7 +147,6 @@ export type Database = {
           qr_code_url?: string | null
           region?: string
           region_code?: string | null
-          roam_status?: string | null
           smdp_address?: string | null
           status?: string
           updated_at?: string | null

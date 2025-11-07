@@ -117,95 +117,62 @@ export function parseProductCode(productCode: string): ParsedProductCode | null 
 }
 
 /**
- * Determine eSIM status based on multiple factors
- * Maps Roam API statuses to our internal status
- * 
- * Roam API Statuses:
- * - new: eSIM created, not yet activated
- * - onboard: eSIM is being provisioned
- * - in-use: eSIM is active and in use
- * - used up: All data has been consumed
- * - expired: Validity period has ended
- * - canceled: Order was canceled
- * - suspended: Temporarily suspended
- * - revoked: Permanently revoked
- * 
- * Internal Statuses:
- * - pending: Ready to activate
- * - active: Currently active
- * - expired: Validity period ended
- * - depleted: All data used
- * - failed: Error or revoked
- * 
- * Priority: expired > depleted > active > failed > pending
+ * Format Roam status for display
+ * Converts technical Roam statuses to user-friendly labels
  */
-export function determineStatus(
-  roamStatus?: string,
-  activatedAt?: string | null,
-  expiresAt?: string | null,
-  dataRemainingBytes?: number | null
-): string {
-  const now = new Date();
+export function getDisplayStatus(roamStatus: string): string {
+  const statusMap: Record<string, string> = {
+    'new': 'Ready to Activate',
+    'onboard': 'Activating',
+    'in-use': 'Active',
+    'used up': 'Data Depleted',
+    'expired': 'Expired',
+    'canceled': 'Canceled',
+    'cancelled': 'Canceled',
+    'suspended': 'Suspended',
+    'revoked': 'Revoked',
+  };
   
-  // Map Roam statuses first
-  if (roamStatus) {
-    const normalizedStatus = roamStatus.toLowerCase();
-    
-    // Failed states
-    if (['canceled', 'cancelled', 'suspended', 'revoked'].includes(normalizedStatus)) {
-      return 'failed';
-    }
-    
-    // Expired state
-    if (normalizedStatus === 'expired') {
-      return 'expired';
-    }
-    
-    // Depleted state
-    if (normalizedStatus === 'used up') {
-      return 'depleted';
-    }
-    
-    // Active states
-    if (['in-use', 'onboard'].includes(normalizedStatus)) {
-      return 'active';
-    }
-  }
-  
-  // Check expiration by date
-  if (expiresAt) {
-    const expiryDate = new Date(expiresAt);
-    if (expiryDate < now) {
-      return 'expired';
-    }
-  }
-  
-  // Check data depletion
-  if (dataRemainingBytes !== null && dataRemainingBytes !== undefined && dataRemainingBytes <= 0) {
-    return 'depleted';
-  }
-  
-  // Check if activated and has data/time remaining
-  if (activatedAt) {
-    return 'active';
-  }
-  
-  // Default to pending (new status or not yet activated)
-  return 'pending';
+  return statusMap[roamStatus.toLowerCase()] || roamStatus;
 }
 
 /**
- * Get human-readable description for eSIM status
+ * Get status description for tooltips/help text
  */
-export function getStatusDescription(status: string): string {
-  const descriptions: Record<string, string> = {
-    pending: "eSIM is ready to activate. Scan QR code to install.",
-    active: "eSIM is installed and active",
-    expired: "eSIM validity period has ended",
-    depleted: "All data has been used",
-    failed: "There was an error with this eSIM"
+export function getStatusDescription(roamStatus: string): string {
+  const descMap: Record<string, string> = {
+    'new': 'eSIM is ready to be installed. Scan the QR code to activate.',
+    'onboard': 'eSIM is being provisioned and will be ready shortly.',
+    'in-use': 'eSIM is installed and actively being used.',
+    'used up': 'All allocated data has been consumed.',
+    'expired': 'The validity period for this eSIM has ended.',
+    'canceled': 'This eSIM order was canceled.',
+    'suspended': 'This eSIM has been temporarily suspended.',
+    'revoked': 'This eSIM has been permanently revoked.',
   };
-  return descriptions[status] || "Unknown status";
+  
+  return descMap[roamStatus.toLowerCase()] || 'Status unknown';
+}
+
+/**
+ * Determine if eSIM is in an active usable state
+ */
+export function isActiveStatus(roamStatus: string): boolean {
+  return ['in-use', 'onboard'].includes(roamStatus.toLowerCase());
+}
+
+/**
+ * Determine if eSIM is in a failed/error state
+ */
+export function isFailedStatus(roamStatus: string): boolean {
+  return ['canceled', 'cancelled', 'suspended', 'revoked'].includes(roamStatus.toLowerCase());
+}
+
+/**
+ * Determine if eSIM has ended its lifecycle
+ */
+export function isEndedStatus(roamStatus: string): boolean {
+  return ['expired', 'used up'].includes(roamStatus.toLowerCase());
 }
 
 /**
@@ -286,14 +253,6 @@ export function mapRoamItemToProfile(
     const productCode = item.productCode || item.code || '';
     const parsedProduct = parseProductCode(productCode);
 
-    // Determine status
-    const status = determineStatus(
-      profile.status,
-      profile.activatedAt,
-      profile.expiresAt,
-      profile.dataRemainingBytes
-    );
-
     const esimProfile: ParsedESimProfile = {
       userId,
       orderId,
@@ -307,7 +266,7 @@ export function mapRoamItemToProfile(
       durationUnit: parsedProduct?.durationUnit || 'DAY',
       priceAmount: item.price || item.amount || 0,
       priceCurrency: item.currency || 'USD',
-      status,
+      status: profile.status, // Direct Roam status
       iccid: profile.iccid,
       lpaString: profile.lpa,
       smdpAddress: activationData.smdpAddress,
@@ -355,9 +314,9 @@ export function groupESimsByProduct(esims: ParsedESimProfile[]): ProductESimGrou
     group.esims.push(esim);
     group.totalCount++;
     
-    if (esim.status === 'active') {
+    if (isActiveStatus(esim.status)) {
       group.activeCount++;
-    } else if (esim.status === 'pending') {
+    } else if (esim.status.toLowerCase() === 'new') {
       group.pendingCount++;
     }
   }
@@ -378,36 +337,34 @@ export function formatDurationDisplay(amount: number, unit: string): string {
 
 // Utility: Get status badge variant
 export function getStatusBadgeVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
-  switch (status) {
-    case 'active':
-      return 'default';
-    case 'pending':
-      return 'secondary';
-    case 'expired':
-    case 'depleted':
-    case 'failed':
-      return 'destructive';
-    default:
-      return 'outline';
+  const normalizedStatus = status.toLowerCase();
+  
+  // Active states
+  if (['in-use', 'onboard'].includes(normalizedStatus)) {
+    return 'default'; // Green/primary
   }
+  
+  // Pending state
+  if (normalizedStatus === 'new') {
+    return 'secondary'; // Yellow/warning
+  }
+  
+  // Failed states
+  if (['canceled', 'cancelled', 'suspended', 'revoked'].includes(normalizedStatus)) {
+    return 'destructive'; // Red
+  }
+  
+  // Ended states
+  if (['expired', 'used up'].includes(normalizedStatus)) {
+    return 'outline'; // Gray/muted
+  }
+  
+  return 'outline'; // Default fallback
 }
 
 // Utility: Get status display text
 export function getStatusDisplayText(status: string): string {
-  switch (status) {
-    case 'active':
-      return 'Active';
-    case 'pending':
-      return 'Pending';
-    case 'expired':
-      return 'Expired';
-    case 'depleted':
-      return 'Data Depleted';
-    case 'failed':
-      return 'Failed';
-    default:
-      return status.charAt(0).toUpperCase() + status.slice(1);
-  }
+  return getDisplayStatus(status); // Use the display formatter
 }
 
 // Utility: Get region flag URL

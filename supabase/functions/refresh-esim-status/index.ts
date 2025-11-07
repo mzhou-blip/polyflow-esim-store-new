@@ -1,5 +1,4 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
-import { determineStatus } from '../_shared/esim-utils.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -119,20 +118,11 @@ Deno.serve(async (req) => {
         const roamData = await roamResponse.json()
         console.log(`✅ Got Roam data for ${profile.iccid}`)
 
-        // Determine updated status
-        const updatedStatus = determineStatus(
-          roamData.status,
-          roamData.activatedAt,
-          roamData.expiresAt,
-          roamData.dataRemainingBytes
-        )
-
-        // Update profile in database
+        // Update profile in database with Roam status directly
         const { error: updateError } = await supabase
           .from('esim_profiles')
           .update({
-            status: updatedStatus,
-            roam_status: roamData.status,
+            status: roamData.status, // Direct Roam status
             data_remaining_bytes: roamData.dataRemainingBytes || null,
             usage_data: roamData.usageData || null,
             activated_at: roamData.activatedAt || profile.activated_at,
@@ -155,7 +145,7 @@ Deno.serve(async (req) => {
             id: profile.id,
             iccid: profile.iccid,
             success: true,
-            status: updatedStatus,
+            status: roamData.status, // Return Roam status
           })
         }
       } catch (error) {
