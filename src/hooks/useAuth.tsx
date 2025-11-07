@@ -23,7 +23,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
         
@@ -31,19 +31,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (event === 'SIGNED_IN' && session?.user) {
           console.log('👤 User signed in, syncing cart...');
           
-          // Get user profile for email
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('email')
-            .eq('id', session.user.id)
-            .single();
-          
-          if (profile?.email) {
-            // Defer to avoid blocking auth
-            setTimeout(() => {
-              syncCartWithUser(session.user.id, profile.email);
-            }, 0);
-          }
+          // Defer backend calls to avoid deadlock
+          setTimeout(async () => {
+            try {
+              const { data: profile } = await supabase
+                .from('profiles')
+                .select('email')
+                .eq('id', session.user!.id)
+                .single();
+              
+              if (profile?.email) {
+                await syncCartWithUser(session.user!.id, profile.email);
+              }
+            } catch (e) {
+              console.error('Error loading profile for cart sync:', e);
+            }
+          }, 0);
         }
         
         // Clear user cart reference when signing out
@@ -57,22 +60,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      
-      // Load cart for existing session
-      if (session?.user) {
-        console.log('👤 Existing session found, setting user...');
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        setSession(session);
+        setUser(session?.user ?? null);
         
-        // Defer to avoid blocking
-        setTimeout(() => {
-          setUserId(session.user.id);
-        }, 0);
-      }
-      
-      setLoading(false);
-    });
+        // Load cart for existing session
+        if (session?.user) {
+          console.log('👤 Existing session found, setting user...');
+          
+          // Defer to avoid blocking
+          setTimeout(() => {
+            setUserId(session.user!.id);
+          }, 0);
+        }
+      })
+      .catch((err) => {
+        console.error('getSession error:', err);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
 
     return () => subscription.unsubscribe();
   }, []);
