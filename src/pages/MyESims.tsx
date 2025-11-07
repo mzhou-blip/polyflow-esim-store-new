@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Search, Grid3x3, List, Loader2 } from "lucide-react";
-import { ParsedESimProfile, mapRoamItemToProfile } from "@/lib/esimDataMapper";
+import { ParsedESimProfile, mapDatabaseToUI } from "@/lib/esimDataMapper";
 import { toast } from "sonner";
 
 const MyESims = () => {
@@ -57,12 +57,7 @@ const MyESims = () => {
 
       if (error) throw error;
 
-      const mapped = data.map(item => mapRoamItemToProfile(
-        item, 
-        item.order_id, 
-        item.user_id, 
-        item.purchased_at
-      )).filter(Boolean) as ParsedESimProfile[];
+      const mapped = data.map(record => mapDatabaseToUI(record));
       setEsims(mapped);
     } catch (error) {
       console.error('Error loading eSIMs:', error);

@@ -13,7 +13,7 @@ import { format } from 'date-fns';
 import { ESimProfileCard } from '@/components/ESimProfileCard';
 import { ESimProfileDialog } from '@/components/ESimProfileDialog';
 import { ShareDialog } from '@/components/ShareDialog';
-import { ParsedESimProfile, mapRoamItemToProfile, groupESimsByProduct } from '@/lib/esimDataMapper';
+import { ParsedESimProfile, mapDatabaseToUI, groupESimsByProduct } from '@/lib/esimDataMapper';
 
 interface OrderData {
   id: string;
@@ -93,12 +93,7 @@ const OrderDetail = () => {
       if (error) throw error;
 
       if (data && data.length > 0) {
-        const mapped = data.map(item => mapRoamItemToProfile(
-          item,
-          item.order_id,
-          item.user_id,
-          item.purchased_at
-        )).filter(Boolean) as ParsedESimProfile[];
+        const mapped = data.map(record => mapDatabaseToUI(record));
         setEsimProfiles(mapped);
       }
     } catch (error) {

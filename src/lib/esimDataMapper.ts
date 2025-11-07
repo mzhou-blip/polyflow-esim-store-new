@@ -1,5 +1,8 @@
 import { Database } from "@/integrations/supabase/types";
 
+// Database type for eSIM profiles table
+export type ESimProfileRow = Database['public']['Tables']['esim_profiles']['Row'];
+
 // Type definitions
 export interface ParsedActivationCode {
   lpaString: string;
@@ -154,7 +157,60 @@ export function determineStatus(
   return 'pending';
 }
 
-// Map Roam API item data to ParsedESimProfile
+/**
+ * Transform database record (snake_case) to UI format (camelCase)
+ * Use this when reading from esim_profiles table
+ * 
+ * @param record - Database record from esim_profiles table
+ * @returns ParsedESimProfile for UI consumption
+ */
+export function mapDatabaseToUI(record: ESimProfileRow): ParsedESimProfile {
+  return {
+    id: record.id,
+    userId: record.user_id,
+    orderId: record.order_id,
+    productTitle: record.product_title,
+    productCode: record.product_code,
+    region: record.region,
+    regionCode: record.region_code || '',
+    dataAmount: Number(record.data_amount),
+    dataUnit: record.data_unit,
+    durationAmount: record.duration_amount,
+    durationUnit: record.duration_unit,
+    priceAmount: Number(record.price_amount),
+    priceCurrency: record.price_currency,
+    status: record.status,
+    roamStatus: record.roam_status || undefined,
+    iccid: record.iccid,
+    lpaString: record.lpa_string,
+    smdpAddress: record.smdp_address || undefined,
+    iosActivationCode: record.ios_activation_code || undefined,
+    qrCodeUrl: record.qr_code_url || undefined,
+    displayId: record.display_id || undefined,
+    dataRemainingBytes: record.data_remaining_bytes || undefined,
+    usageData: record.usage_data,
+    purchasedAt: record.purchased_at,
+    activatedAt: record.activated_at || undefined,
+    expiresAt: record.expires_at || undefined,
+    lastSyncedAt: record.last_synced_at || undefined,
+  };
+}
+
+/**
+ * Map Roam API item data to ParsedESimProfile
+ * 
+ * ⚠️ USE THIS FOR: Raw Roam API responses (has profile.lpa, camelCase fields)
+ * ⚠️ DO NOT USE FOR: Database records (use mapDatabaseToUI instead)
+ * 
+ * This function parses raw data from Roam API endpoints and transforms
+ * it into our internal format. It expects nested objects and unparsed fields.
+ * 
+ * @param item - Raw item from Roam API response
+ * @param orderId - Our database order ID
+ * @param userId - User ID who owns the order
+ * @param orderDate - Order creation date
+ * @returns ParsedESimProfile or null if parsing fails
+ */
 export function mapRoamItemToProfile(
   item: any,
   orderId: string,
