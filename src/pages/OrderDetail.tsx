@@ -7,9 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { Loader2, ArrowLeft, Copy, Download, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
+import { Loader2, ArrowLeft, Copy, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { format } from 'date-fns';
+import { ESimProfileCard } from '@/components/ESimProfileCard';
+import { ESimProfileDialog } from '@/components/ESimProfileDialog';
+import { ShareDialog } from '@/components/ShareDialog';
+import { ParsedESimProfile, mapRoamItemToProfile, groupESimsByProduct } from '@/lib/esimDataMapper';
 
 interface OrderData {
   id: string;
@@ -39,9 +43,18 @@ const OrderDetail = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [order, setOrder] = useState<OrderData | null>(null);
+  const [esimProfiles, setEsimProfiles] = useState<ParsedESimProfile[]>([]);
+  const [selectedEsim, setSelectedEsim] = useState<ParsedESimProfile | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [shareEsimId, setShareEsimId] = useState<string>("");
+  const [shareProductTitle, setShareProductTitle] = useState<string>("");
 
   useEffect(() => {
-    loadOrder();
+    if (user && id) {
+      loadOrder();
+      loadEsimProfiles();
+    }
   }, [id, user]);
 
   const loadOrder = async () => {
@@ -65,6 +78,63 @@ const OrderDetail = () => {
     }
 
     setOrder(data as OrderData);
+  };
+
+  const loadEsimProfiles = async () => {
+    if (!user || !id) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('esim_profiles')
+        .select('*')
+        .eq('order_id', id)
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        const mapped = data.map(item => mapRoamItemToProfile(
+          item,
+          item.order_id,
+          item.user_id,
+          item.purchased_at
+        )).filter(Boolean) as ParsedESimProfile[];
+        setEsimProfiles(mapped);
+      }
+    } catch (error) {
+      console.error('Error loading eSIM profiles:', error);
+    }
+  };
+
+  const handleRefreshEsim = async (esimId: string) => {
+    try {
+      const { data, error } = await supabase.functions.invoke('refresh-esim-status', {
+        body: { esimProfileId: esimId }
+      });
+
+      if (error) throw error;
+
+      if (data.success) {
+        toast.success('eSIM status refreshed!');
+        await loadEsimProfiles();
+      } else {
+        toast.error(data.error || 'Failed to refresh status');
+      }
+    } catch (error) {
+      console.error('Error refreshing eSIM:', error);
+      toast.error('Failed to refresh eSIM status');
+    }
+  };
+
+  const handleViewDetails = (esim: ParsedESimProfile) => {
+    setSelectedEsim(esim);
+    setDialogOpen(true);
+  };
+
+  const handleShare = (esim: ParsedESimProfile) => {
+    setShareEsimId(esim.id || '');
+    setShareProductTitle(esim.productTitle);
+    setShareDialogOpen(true);
   };
 
   const copyToClipboard = (text: string) => {
@@ -322,8 +392,48 @@ const OrderDetail = () => {
           </Card>
         )}
 
-        {/* Completed Order with eSIM Codes */}
-        {order.status === 'completed' && order.esim_activation_codes && (
+        {/* Completed Order with eSIM Profiles */}
+        {order.status === 'completed' && esimProfiles.length > 0 && (
+          <Card className="border-primary">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <QrCode className="h-5 w-5" />
+                Your eSIM Profiles
+              </CardTitle>
+              <CardDescription>
+                Manage and activate your eSIM profiles
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {groupESimsByProduct(esimProfiles).map((group) => (
+                <div key={group.productCode} className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold">
+                      {group.productTitle} ({group.totalCount} eSIM{group.totalCount > 1 ? 's' : ''})
+                    </h3>
+                    <div className="text-sm text-muted-foreground">
+                      {group.dataDisplay} / {group.durationDisplay}
+                    </div>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {group.esims.map((esim) => (
+                      <ESimProfileCard
+                        key={esim.iccid}
+                        esim={esim}
+                        onViewDetails={() => handleViewDetails(esim)}
+                        onShare={() => handleShare(esim)}
+                        onRefresh={() => handleRefreshEsim(esim.id || '')}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Fallback: Old JSONB eSIM display for backward compatibility */}
+        {order.status === 'completed' && esimProfiles.length === 0 && order.esim_activation_codes && (
           <Card className="border-primary">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -451,6 +561,31 @@ const OrderDetail = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Dialogs */}
+      <ESimProfileDialog
+        esim={selectedEsim}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onShare={() => {
+          if (selectedEsim) {
+            handleShare(selectedEsim);
+            setDialogOpen(false);
+          }
+        }}
+        onRefresh={() => {
+          if (selectedEsim) {
+            handleRefreshEsim(selectedEsim.id || '');
+          }
+        }}
+      />
+
+      <ShareDialog
+        esimProfileId={shareEsimId}
+        productTitle={shareProductTitle}
+        open={shareDialogOpen}
+        onOpenChange={setShareDialogOpen}
+      />
     </div>
   );
 };

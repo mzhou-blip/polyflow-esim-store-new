@@ -66,6 +66,9 @@ export const Header = () => {
                 <DropdownMenuItem onClick={() => navigate('/orders')}>
                   Orders
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/my-esims')}>
+                  My eSIMs
+                </DropdownMenuItem>
                 {isAdmin && (
                   <>
                     <DropdownMenuSeparator />

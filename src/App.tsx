@@ -14,6 +14,8 @@ import Auth from "./pages/Auth";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import OrderDetail from "./pages/OrderDetail";
+import MyESims from "./pages/MyESims";
+import PublicESimProfile from "./pages/PublicESimProfile";
 
 import AdminMetafieldSetup from "./pages/AdminMetafieldSetup";
 import NotFound from "./pages/NotFound";
@@ -56,6 +58,8 @@ const App = () => {
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
               <Route path="/order/:id" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
+              <Route path="/my-esims" element={<ProtectedRoute><MyESims /></ProtectedRoute>} />
+              <Route path="/esim-profile/:token" element={<PublicESimProfile />} />
               
               <Route path="/admin/metafield-setup" element={<AdminMetafieldSetup />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
