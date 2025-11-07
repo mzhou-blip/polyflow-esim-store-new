@@ -107,9 +107,17 @@ export const useCartStore = create<CartStore>()(
             selectedOptions: edge.node.merchandise.selectedOptions
           }));
 
+          // Add channel parameter to checkout URL
+          let checkoutUrl = cart.checkoutUrl;
+          if (checkoutUrl) {
+            const url = new URL(checkoutUrl);
+            url.searchParams.set('channel', 'online_store');
+            checkoutUrl = url.toString();
+          }
+
           set({ 
             items, 
-            checkoutUrl: cart.checkoutUrl 
+            checkoutUrl 
           });
 
           console.log('✅ Cart loaded from Shopify', { itemCount: items.length });
@@ -367,16 +375,26 @@ export const useCartStore = create<CartStore>()(
           throw new Error('No cart to checkout');
         }
 
-        if (checkoutUrl) {
-          return checkoutUrl;
-        }
+        let url = checkoutUrl;
 
-        // Reload cart to get latest checkoutUrl
-        await get().loadCart();
-        const url = get().checkoutUrl;
+        // If no URL, reload cart to get it
+        if (!url) {
+          await get().loadCart();
+          url = get().checkoutUrl;
+        }
         
         if (!url) {
           throw new Error('No checkout URL available');
+        }
+
+        // Ensure channel parameter is always present
+        const checkoutUrlObj = new URL(url);
+        if (!checkoutUrlObj.searchParams.has('channel')) {
+          checkoutUrlObj.searchParams.set('channel', 'online_store');
+          url = checkoutUrlObj.toString();
+          
+          // Update state with corrected URL
+          set({ checkoutUrl: url });
         }
 
         return url;
