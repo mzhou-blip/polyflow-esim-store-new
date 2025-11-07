@@ -18,33 +18,64 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const { loadCartFromDatabase, syncCartToDatabase } = useCartStore();
+  const { syncCartWithUser, setUserId } = useCartStore();
 
   useEffect(() => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
+      async (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
         
-        // Defer Supabase calls with setTimeout to prevent deadlock
-        if (session?.user) {
+        // Sync cart when user logs in
+        if (event === 'SIGNED_IN' && session?.user) {
+          console.log('👤 User signed in, syncing cart...');
+          
+          // Get user profile for email
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('email')
+            .eq('id', session.user.id)
+            .single();
+          
+          if (profile?.email) {
+            // Defer to avoid blocking auth
+            setTimeout(() => {
+              syncCartWithUser(session.user.id, profile.email);
+            }, 0);
+          }
+        }
+        
+        // Clear user cart reference when signing out
+        if (event === 'SIGNED_OUT') {
+          console.log('👋 User signed out');
           setTimeout(() => {
-            loadCartFromDatabase(session.user.id);
+            setUserId(null);
           }, 0);
         }
       }
     );
 
     // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
+      
+      // Load cart for existing session
+      if (session?.user) {
+        console.log('👤 Existing session found, setting user...');
+        
+        // Defer to avoid blocking
+        setTimeout(() => {
+          setUserId(session.user.id);
+        }, 0);
+      }
+      
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
-  }, [loadCartFromDatabase]);
+  }, [syncCartWithUser, setUserId]);
 
   const signUp = async (email: string, password: string, fullName: string) => {
     const redirectUrl = `${window.location.origin}/`;
@@ -64,17 +95,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signIn = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email,
       password
     });
-    
-    if (!error && data.user) {
-      // Sync local cart to database after login
-      setTimeout(() => {
-        syncCartToDatabase(data.user.id);
-      }, 0);
-    }
     
     return { error };
   };

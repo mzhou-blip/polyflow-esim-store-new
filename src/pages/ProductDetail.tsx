@@ -35,7 +35,7 @@ export default function ProductDetail() {
     loadProduct();
   }, [handle, navigate]);
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!shopifyProduct) {
       toast.error("Unable to add to cart", {
         description: "Product information is incomplete"
@@ -49,20 +49,19 @@ export default function ProductDetail() {
       return;
     }
     
-    const cartItem = {
-      product: shopifyProduct,
-      variantId: variant.id,
-      variantTitle: variant.title,
-      variantSku: variant.sku || '',
-      price: variant.price,
-      quantity: 1,
-      selectedOptions: variant.selectedOptions || []
-    };
-    
-    addItem(cartItem);
-    toast.success("Added to cart!", {
-      description: `${shopifyProduct.node.title} has been added to your cart`
-    });
+    try {
+      // New API - pass product and variant ID
+      await addItem(shopifyProduct, variant.id, 1);
+      
+      toast.success("Added to cart!", {
+        description: `${shopifyProduct.node.title} has been added to your cart`,
+        position: "top-center" // Don't block checkout button
+      });
+    } catch (error) {
+      toast.error("Failed to add to cart", {
+        description: "Please try again"
+      });
+    }
   };
 
   if (loading) {

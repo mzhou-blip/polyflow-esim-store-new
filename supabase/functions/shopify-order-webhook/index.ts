@@ -114,12 +114,17 @@ serve(async (req) => {
     console.log('✅ Order created in database:', order.id)
     
     // Clear user's cart from database after successful order creation
-    await supabase
-      .from('cart_items')
+    console.log('Clearing user cart from database...');
+    const { error: cartClearError } = await supabase
+      .from('shopify_carts')
       .delete()
       .eq('user_id', orderData.user_id)
     
-    console.log('✅ Cart cleared for user:', orderData.user_id)
+    if (cartClearError) {
+      console.error('Error clearing cart:', cartClearError);
+    } else {
+      console.log('✅ Cart cleared for user:', orderData.user_id);
+    }
     
     // 5. CALL ROAM API FOR FULFILLMENT
     const products = orderData.items.map((item: any) => ({

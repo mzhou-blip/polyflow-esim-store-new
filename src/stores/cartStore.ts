@@ -1,9 +1,29 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { storefrontApiRequest, type ShopifyProduct } from '@/lib/shopify';
+import { 
+  storefrontApiRequest,
+  type ShopifyProduct,
+  CART_QUERY,
+  CART_CREATE_MUTATION,
+  CART_LINES_ADD_MUTATION,
+  CART_LINES_UPDATE_MUTATION,
+  CART_LINES_REMOVE_MUTATION,
+  CART_BUYER_IDENTITY_UPDATE_MUTATION
+} from '@/lib/shopify';
 
+// Simplified cart item - loaded from Shopify
 export interface CartItem {
-  product: ShopifyProduct;
+  lineId: string; // Shopify cart line ID (needed for updates/removes)
+  product: {
+    id: string;
+    title: string;
+    handle: string;
+    description: string;
+    image?: {
+      url: string;
+      altText: string | null;
+    };
+  };
   variantId: string;
   variantTitle: string;
   variantSku: string;
@@ -18,63 +38,24 @@ export interface CartItem {
   }>;
 }
 
-// Extend CartItem for database storage
-interface CartItemDB {
-  id?: string;
-  user_id: string;
-  shopify_product_id: string;
-  shopify_variant_id: string;
-  product_title: string;
-  variant_title: string | null;
-  variant_sku: string | null;
-  price_amount: number;
-  price_currency: string;
-  quantity: number;
-  product_data: any;
-}
-
 interface CartStore {
+  // State
   items: CartItem[];
   cartId: string | null;
   checkoutUrl: string | null;
   isLoading: boolean;
   userId: string | null;
   
-  addItem: (item: CartItem) => void;
-  updateQuantity: (variantId: string, quantity: number) => void;
-  removeItem: (variantId: string) => void;
-  clearCart: () => void;
-  setCartId: (cartId: string) => void;
-  setCheckoutUrl: (url: string) => void;
-  setLoading: (loading: boolean) => void;
-  setUserId: (userId: string | null) => void;
-  syncCartToDatabase: (userId: string) => Promise<void>;
-  loadCartFromDatabase: (userId: string) => Promise<void>;
-  mergeAnonymousCart: (userId: string) => Promise<void>;
-  createCheckout: () => Promise<void>;
+  // Actions
+  loadCart: () => Promise<void>;
+  addItem: (product: ShopifyProduct, variantId: string, quantity: number) => Promise<void>;
+  updateQuantity: (lineId: string, quantity: number) => Promise<void>;
+  removeItem: (lineId: string) => Promise<void>;
+  clearCart: () => Promise<void>;
+  setUserId: (userId: string | null) => Promise<void>;
+  syncCartWithUser: (userId: string, email: string) => Promise<void>;
+  createCheckout: () => Promise<string>;
 }
-
-const CART_CREATE_MUTATION = `
-  mutation cartCreate($input: CartInput!) {
-    cartCreate(input: $input) {
-      cart {
-        id
-        checkoutUrl
-        totalQuantity
-        cost {
-          totalAmount {
-            amount
-            currencyCode
-          }
-        }
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
 
 export const useCartStore = create<CartStore>()(
   persist(
@@ -85,201 +66,330 @@ export const useCartStore = create<CartStore>()(
       isLoading: false,
       userId: null,
 
-      addItem: (item) => {
-        const { items } = get();
-        const existingItem = items.find(i => i.variantId === item.variantId);
-        
-        if (existingItem) {
-          set({
-            items: items.map(i =>
-              i.variantId === item.variantId
-                ? { ...i, quantity: i.quantity + item.quantity }
-                : i
-            )
-          });
-        } else {
-          set({ items: [...items, item] });
-        }
-      },
-
-      updateQuantity: (variantId, quantity) => {
-        if (quantity <= 0) {
-          get().removeItem(variantId);
+      // Load cart from Shopify
+      loadCart: async () => {
+        const { cartId } = get();
+        if (!cartId) {
+          set({ items: [] });
           return;
         }
-        
-        set({
-          items: get().items.map(item =>
-            item.variantId === variantId ? { ...item, quantity } : item
-          )
-        });
+
+        console.log('📦 Loading cart from Shopify...', cartId);
+        set({ isLoading: true });
+
+        try {
+          const data = await storefrontApiRequest(CART_QUERY, { cartId });
+          
+          if (!data?.data?.cart) {
+            // Cart expired or doesn't exist
+            console.log('⚠️ Cart not found, clearing local state');
+            set({ cartId: null, items: [], checkoutUrl: null });
+            return;
+          }
+
+          const cart = data.data.cart;
+          
+          // Transform Shopify cart lines to our CartItem format
+          const items: CartItem[] = cart.lines.edges.map((edge: any) => ({
+            lineId: edge.node.id,
+            product: {
+              id: edge.node.merchandise.product.id,
+              title: edge.node.merchandise.product.title,
+              handle: edge.node.merchandise.product.handle,
+              description: edge.node.merchandise.product.description,
+              image: edge.node.merchandise.product.images.edges[0]?.node
+            },
+            variantId: edge.node.merchandise.id,
+            variantTitle: edge.node.merchandise.title,
+            variantSku: edge.node.merchandise.sku || '',
+            price: edge.node.merchandise.price,
+            quantity: edge.node.quantity,
+            selectedOptions: edge.node.merchandise.selectedOptions
+          }));
+
+          set({ 
+            items, 
+            checkoutUrl: cart.checkoutUrl 
+          });
+
+          console.log('✅ Cart loaded from Shopify', { itemCount: items.length });
+        } catch (error) {
+          console.error('❌ Error loading cart:', error);
+          // Don't clear cart on error, might be temporary network issue
+        } finally {
+          set({ isLoading: false });
+        }
       },
 
-      removeItem: (variantId) => {
-        set({
-          items: get().items.filter(item => item.variantId !== variantId)
-        });
+      // Add item to cart (create cart if doesn't exist)
+      addItem: async (product: ShopifyProduct, variantId: string, quantity: number) => {
+        const { cartId, userId } = get();
+        set({ isLoading: true });
+
+        console.log('🛒 Adding item to cart...', { variantId, quantity, hasCartId: !!cartId });
+
+        try {
+          const lines = [{ merchandiseId: variantId, quantity }];
+
+          if (!cartId) {
+            // Create new cart
+            console.log('📦 Creating new Shopify cart...');
+            
+            // Get user email if logged in
+            let buyerIdentity = {};
+            if (userId) {
+              const { supabase } = await import('@/integrations/supabase/client');
+              const { data: profile } = await supabase
+                .from('profiles')
+                .select('email')
+                .eq('id', userId)
+                .single();
+              
+              if (profile?.email) {
+                buyerIdentity = { email: profile.email };
+              }
+            }
+
+            const cartData = await storefrontApiRequest(CART_CREATE_MUTATION, {
+              input: { 
+                lines,
+                buyerIdentity: Object.keys(buyerIdentity).length > 0 ? buyerIdentity : undefined
+              }
+            });
+
+            if (cartData.data.cartCreate.userErrors.length > 0) {
+              throw new Error(cartData.data.cartCreate.userErrors.map((e: any) => e.message).join(', '));
+            }
+
+            const newCartId = cartData.data.cartCreate.cart.id;
+            const checkoutUrl = cartData.data.cartCreate.cart.checkoutUrl;
+            
+            // Add channel parameter
+            const url = new URL(checkoutUrl);
+            url.searchParams.set('channel', 'online_store');
+            
+            set({ cartId: newCartId, checkoutUrl: url.toString() });
+
+            // Save to database if user is logged in
+            if (userId) {
+              const { supabase } = await import('@/integrations/supabase/client');
+              await supabase
+                .from('shopify_carts')
+                .upsert({ 
+                  user_id: userId, 
+                  shopify_cart_id: newCartId 
+                });
+            }
+
+            console.log('✅ New cart created', newCartId);
+          } else {
+            // Add to existing cart
+            console.log('➕ Adding to existing cart...');
+            
+            const cartData = await storefrontApiRequest(CART_LINES_ADD_MUTATION, {
+              cartId,
+              lines
+            });
+
+            if (cartData.data.cartLinesAdd.userErrors.length > 0) {
+              throw new Error(cartData.data.cartLinesAdd.userErrors.map((e: any) => e.message).join(', '));
+            }
+
+            console.log('✅ Item added to cart');
+          }
+
+          // Reload cart to get updated state
+          await get().loadCart();
+        } catch (error) {
+          console.error('❌ Error adding item to cart:', error);
+          throw error;
+        } finally {
+          set({ isLoading: false });
+        }
       },
 
+      // Update line quantity
+      updateQuantity: async (lineId: string, quantity: number) => {
+        const { cartId } = get();
+        if (!cartId) return;
+
+        if (quantity <= 0) {
+          await get().removeItem(lineId);
+          return;
+        }
+
+        console.log('🔄 Updating quantity...', { lineId, quantity });
+        set({ isLoading: true });
+
+        try {
+          const cartData = await storefrontApiRequest(CART_LINES_UPDATE_MUTATION, {
+            cartId,
+            lines: [{ id: lineId, quantity }]
+          });
+
+          if (cartData.data.cartLinesUpdate.userErrors.length > 0) {
+            throw new Error(cartData.data.cartLinesUpdate.userErrors.map((e: any) => e.message).join(', '));
+          }
+
+          // Reload cart
+          await get().loadCart();
+          console.log('✅ Quantity updated');
+        } catch (error) {
+          console.error('❌ Error updating quantity:', error);
+          throw error;
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      // Remove line from cart
+      removeItem: async (lineId: string) => {
+        const { cartId } = get();
+        if (!cartId) return;
+
+        console.log('🗑️ Removing item...', { lineId });
+        set({ isLoading: true });
+
+        try {
+          const cartData = await storefrontApiRequest(CART_LINES_REMOVE_MUTATION, {
+            cartId,
+            lineIds: [lineId]
+          });
+
+          if (cartData.data.cartLinesRemove.userErrors.length > 0) {
+            throw new Error(cartData.data.cartLinesRemove.userErrors.map((e: any) => e.message).join(', '));
+          }
+
+          // Reload cart
+          await get().loadCart();
+          console.log('✅ Item removed');
+        } catch (error) {
+          console.error('❌ Error removing item:', error);
+          throw error;
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      // Clear cart (after checkout or manually)
       clearCart: async () => {
-        const { userId, items } = get();
+        const { userId } = get();
         
-        console.log('🗑️ Clearing cart...', { userId, itemCount: items.length });
+        console.log('🗑️ Clearing cart...', { userId });
         
-        // Clear from state
+        // Clear from state and localStorage
         set({ items: [], cartId: null, checkoutUrl: null });
         
         // Clear from database if user is logged in
         if (userId) {
           try {
             const { supabase } = await import('@/integrations/supabase/client');
-            const { error } = await supabase
-              .from('cart_items')
+            await supabase
+              .from('shopify_carts')
               .delete()
               .eq('user_id', userId);
             
-            if (error) {
-              console.error('❌ Error clearing cart from database:', error);
-            } else {
-              console.log('✅ Cart cleared from database');
-            }
+            console.log('✅ Cart cleared from database');
           } catch (error) {
             console.error('❌ Error clearing cart from database:', error);
           }
         }
         
-        console.log('✅ Cart cleared from localStorage');
+        console.log('✅ Cart cleared');
       },
 
-      setCartId: (cartId) => set({ cartId }),
-      setCheckoutUrl: (checkoutUrl) => set({ checkoutUrl }),
-      setLoading: (isLoading) => set({ isLoading }),
-      setUserId: (userId) => set({ userId }),
+      // Set user ID and load their cart
+      setUserId: async (userId: string | null) => {
+        set({ userId });
 
-      syncCartToDatabase: async (userId: string) => {
-        if (!userId) return;
-        const { items } = get();
-        
-        // Dynamically import supabase to avoid circular dependencies
-        const { supabase } = await import('@/integrations/supabase/client');
-        
-        for (const item of items) {
-          const cartItemData: any = {
-            user_id: userId,
-            shopify_product_id: item.product.node.id,
-            shopify_variant_id: item.variantId,
-            product_title: item.product.node.title,
-            variant_title: item.variantTitle,
-            variant_sku: item.variantSku,
-            price_amount: parseFloat(item.price.amount),
-            price_currency: item.price.currencyCode,
-            quantity: item.quantity,
-            product_data: item.product
-          };
-          
-          await supabase.from('cart_items').upsert(cartItemData, {
-            onConflict: 'user_id,shopify_variant_id'
-          });
+        if (userId) {
+          // Load cart from database
+          try {
+            const { supabase } = await import('@/integrations/supabase/client');
+            const { data } = await supabase
+              .from('shopify_carts')
+              .select('shopify_cart_id')
+              .eq('user_id', userId)
+              .single();
+
+            if (data?.shopify_cart_id) {
+              set({ cartId: data.shopify_cart_id });
+              await get().loadCart();
+              console.log('✅ Loaded user cart from database');
+            }
+          } catch (error) {
+            console.error('❌ Error loading user cart:', error);
+          }
         }
       },
 
-      loadCartFromDatabase: async (userId: string) => {
-        if (!userId) return;
+      // Sync anonymous cart with logged-in user
+      syncCartWithUser: async (userId: string, email: string) => {
+        const { cartId } = get();
         
-        const { supabase } = await import('@/integrations/supabase/client');
-        
-        const { data, error } = await supabase
-          .from('cart_items')
-          .select('*')
-          .eq('user_id', userId);
-        
-        if (error) {
-          console.error('Error loading cart:', error);
-          return;
+        console.log('🔄 Syncing cart with user...', { userId, hasCartId: !!cartId });
+
+        if (cartId) {
+          try {
+            // Update buyer identity on Shopify cart
+            const cartData = await storefrontApiRequest(CART_BUYER_IDENTITY_UPDATE_MUTATION, {
+              cartId,
+              buyerIdentity: { email }
+            });
+
+            if (cartData.data.cartBuyerIdentityUpdate.userErrors.length > 0) {
+              console.error('⚠️ Error updating buyer identity:', cartData.data.cartBuyerIdentityUpdate.userErrors);
+            }
+
+            // Save cartId to database
+            const { supabase } = await import('@/integrations/supabase/client');
+            await supabase
+              .from('shopify_carts')
+              .upsert({ 
+                user_id: userId, 
+                shopify_cart_id: cartId 
+              });
+
+            console.log('✅ Cart synced with user');
+          } catch (error) {
+            console.error('❌ Error syncing cart:', error);
+          }
         }
-        
-        if (data && data.length > 0) {
-          const dbItems: CartItem[] = data.map((item: any) => ({
-            product: item.product_data,
-            variantId: item.shopify_variant_id,
-            variantTitle: item.variant_title || '',
-            variantSku: item.variant_sku || '',
-            price: {
-              amount: item.price_amount.toString(),
-              currencyCode: item.price_currency
-            },
-            quantity: item.quantity,
-            selectedOptions: []
-          }));
-          
-          set({ items: dbItems, userId });
-        }
+
+        set({ userId });
       },
 
-      mergeAnonymousCart: async (userId: string) => {
-        const { items } = get();
-        if (items.length === 0) return;
-        
-        // Sync local cart to DB
-        await get().syncCartToDatabase(userId);
-        
-        // Load merged cart from DB
-        await get().loadCartFromDatabase(userId);
-      },
-
+      // Create checkout (now much simpler - just return the checkoutUrl)
       createCheckout: async () => {
-        const { items, userId, setLoading, setCheckoutUrl } = get();
-        if (items.length === 0) return;
-
-        setLoading(true);
-        try {
-          const lines = items.map(item => ({
-            quantity: item.quantity,
-            merchandiseId: item.variantId,
-          }));
-
-          // Get user email for checkout
-          const { supabase } = await import('@/integrations/supabase/client');
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('email, full_name')
-            .eq('id', userId)
-            .single();
-
-          const cartData = await storefrontApiRequest(CART_CREATE_MUTATION, {
-            input: { 
-              lines,
-              buyerIdentity: {
-                email: profile?.email || ''
-              }
-            },
-          });
-
-          if (cartData.data.cartCreate.userErrors.length > 0) {
-            throw new Error(`Cart creation failed: ${cartData.data.cartCreate.userErrors.map((e: any) => e.message).join(', ')}`);
-          }
-
-          const cart = cartData.data.cartCreate.cart;
-          
-          if (!cart.checkoutUrl) {
-            throw new Error('No checkout URL returned from Shopify');
-          }
-
-          const url = new URL(cart.checkoutUrl);
-          url.searchParams.set('channel', 'online_store');
-          const checkoutUrl = url.toString();
-          setCheckoutUrl(checkoutUrl);
-        } catch (error) {
-          console.error('Error creating storefront checkout:', error);
-          throw error;
-        } finally {
-          setLoading(false);
+        const { checkoutUrl, cartId } = get();
+        
+        if (!cartId) {
+          throw new Error('No cart to checkout');
         }
+
+        if (checkoutUrl) {
+          return checkoutUrl;
+        }
+
+        // Reload cart to get latest checkoutUrl
+        await get().loadCart();
+        const url = get().checkoutUrl;
+        
+        if (!url) {
+          throw new Error('No checkout URL available');
+        }
+
+        return url;
       }
     }),
     {
       name: 'shopify-cart',
       storage: createJSONStorage(() => localStorage),
+      // Only persist cartId, not items (they'll be loaded from Shopify)
+      partialize: (state) => ({ 
+        cartId: state.cartId,
+        userId: state.userId
+      })
     }
   )
 );

@@ -21,19 +21,22 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 const App = () => {
-  // Clear cart after successful Shopify checkout
+  const loadCart = useCartStore(state => state.loadCart);
+
+  // Load cart on app initialization
+  useEffect(() => {
+    console.log('🚀 App initialized, loading cart from Shopify...');
+    loadCart();
+  }, [loadCart]);
+
+  // Clear cart after successful checkout
   useEffect(() => {
     const hasPendingCheckout = localStorage.getItem('pendingCheckout') === 'true';
     if (hasPendingCheckout) {
       console.log('🛒 Detected return from Shopify checkout, clearing cart...');
-      
-      // Clear both localStorage and database
       const { clearCart } = useCartStore.getState();
       clearCart();
-      
-      // Remove the flag
       localStorage.removeItem('pendingCheckout');
-      
       console.log('✅ Cart cleared after checkout');
     }
   }, []);
