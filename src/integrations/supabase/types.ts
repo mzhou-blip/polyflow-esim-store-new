@@ -62,6 +62,148 @@ export type Database = {
         }
         Relationships: []
       }
+      esim_profiles: {
+        Row: {
+          activated_at: string | null
+          created_at: string | null
+          data_amount: number
+          data_remaining_bytes: number | null
+          data_unit: string
+          display_id: string | null
+          duration_amount: number
+          duration_unit: string
+          expires_at: string | null
+          iccid: string
+          id: string
+          ios_activation_code: string | null
+          last_synced_at: string | null
+          lpa_string: string
+          order_id: string
+          price_amount: number | null
+          price_currency: string | null
+          product_code: string
+          product_title: string
+          purchased_at: string
+          qr_code_url: string | null
+          region: string
+          region_code: string | null
+          roam_status: string | null
+          smdp_address: string | null
+          status: string
+          updated_at: string | null
+          usage_data: Json | null
+          user_id: string
+        }
+        Insert: {
+          activated_at?: string | null
+          created_at?: string | null
+          data_amount: number
+          data_remaining_bytes?: number | null
+          data_unit: string
+          display_id?: string | null
+          duration_amount: number
+          duration_unit: string
+          expires_at?: string | null
+          iccid: string
+          id?: string
+          ios_activation_code?: string | null
+          last_synced_at?: string | null
+          lpa_string: string
+          order_id: string
+          price_amount?: number | null
+          price_currency?: string | null
+          product_code: string
+          product_title: string
+          purchased_at?: string
+          qr_code_url?: string | null
+          region: string
+          region_code?: string | null
+          roam_status?: string | null
+          smdp_address?: string | null
+          status?: string
+          updated_at?: string | null
+          usage_data?: Json | null
+          user_id: string
+        }
+        Update: {
+          activated_at?: string | null
+          created_at?: string | null
+          data_amount?: number
+          data_remaining_bytes?: number | null
+          data_unit?: string
+          display_id?: string | null
+          duration_amount?: number
+          duration_unit?: string
+          expires_at?: string | null
+          iccid?: string
+          id?: string
+          ios_activation_code?: string | null
+          last_synced_at?: string | null
+          lpa_string?: string
+          order_id?: string
+          price_amount?: number | null
+          price_currency?: string | null
+          product_code?: string
+          product_title?: string
+          purchased_at?: string
+          qr_code_url?: string | null
+          region?: string
+          region_code?: string | null
+          roam_status?: string | null
+          smdp_address?: string | null
+          status?: string
+          updated_at?: string | null
+          usage_data?: Json | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "esim_profiles_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      esim_shares: {
+        Row: {
+          access_count: number | null
+          created_at: string | null
+          esim_profile_id: string
+          expires_at: string | null
+          id: string
+          last_accessed_at: string | null
+          share_token: string
+        }
+        Insert: {
+          access_count?: number | null
+          created_at?: string | null
+          esim_profile_id: string
+          expires_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          share_token?: string
+        }
+        Update: {
+          access_count?: number | null
+          created_at?: string | null
+          esim_profile_id?: string
+          expires_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          share_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "esim_shares_esim_profile_id_fkey"
+            columns: ["esim_profile_id"]
+            isOneToOne: false
+            referencedRelation: "esim_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           completed_at: string | null
