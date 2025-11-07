@@ -156,10 +156,10 @@ export const ESimProfileDialog = ({
                 <p className="text-muted-foreground">ICCID</p>
                 <p className="font-mono">{esim.iccid}</p>
               </div>
-              {esim.displayId && (
+              {esim.shopifyOrderNumber && (
                 <div>
-                  <p className="text-muted-foreground">Display ID</p>
-                  <p className="font-mono">{esim.displayId}</p>
+                  <p className="text-muted-foreground">Order Number</p>
+                  <p className="font-mono">#{esim.shopifyOrderNumber}</p>
                 </div>
               )}
               <div>

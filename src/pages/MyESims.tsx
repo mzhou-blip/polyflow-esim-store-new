@@ -51,7 +51,10 @@ const MyESims = () => {
     try {
       const { data, error } = await supabase
         .from('esim_profiles')
-        .select('*')
+        .select(`
+          *,
+          orders!inner(shopify_order_number)
+        `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 

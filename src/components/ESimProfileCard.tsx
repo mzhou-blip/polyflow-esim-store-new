@@ -24,8 +24,6 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
     ? Math.max(0, Math.min(100, (esim.dataRemainingBytes / totalDataBytes) * 100))
     : 0;
 
-  const displayId = esim.displayId || esim.iccid.slice(-8);
-
   return (
     <Card className="hover:shadow-lg transition-shadow duration-200">
       <CardContent className="p-4 space-y-3">
@@ -38,8 +36,8 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
               className="w-8 h-6 rounded object-cover flex-shrink-0"
             />
             <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm truncate">{esim.region}</h3>
-              <p className="text-xs text-muted-foreground truncate">{esim.productTitle}</p>
+          <h3 className="font-semibold text-sm truncate">{esim.productTitle}</h3>
+          <p className="text-xs text-muted-foreground truncate">{esim.region}</p>
             </div>
           </div>
           <Badge variant={getStatusBadgeVariant(esim.status) as any}>
@@ -70,9 +68,9 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
           )}
         </div>
 
-        {/* ID and Expiry */}
+        {/* Order Number and Expiry */}
         <div className="flex justify-between text-xs text-muted-foreground">
-          <span>ID: {displayId}</span>
+          <span>Order #{esim.shopifyOrderNumber || 'N/A'}</span>
           {esim.expiresAt && (
             <span>Expires: {format(new Date(esim.expiresAt), 'MMM d, yyyy')}</span>
           )}

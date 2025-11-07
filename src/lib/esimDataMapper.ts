@@ -34,19 +34,18 @@ export interface ParsedESimProfile {
   priceAmount: number;
   priceCurrency: string;
   status: string;
-  roamStatus?: string;
   iccid: string;
   lpaString: string;
   smdpAddress?: string;
   iosActivationCode?: string;
   qrCodeUrl?: string;
-  displayId?: string;
   dataRemainingBytes?: number;
   usageData?: any;
   purchasedAt: string;
   activatedAt?: string;
   expiresAt?: string;
   lastSyncedAt?: string;
+  shopifyOrderNumber?: string;
 }
 
 export interface ProductESimGroup {
@@ -117,54 +116,109 @@ export function parseProductCode(productCode: string): ParsedProductCode | null 
   };
 }
 
-// Determine eSIM status based on various flags and dates
+/**
+ * Determine eSIM status based on multiple factors
+ * Maps Roam API statuses to our internal status
+ * 
+ * Roam API Statuses:
+ * - new: eSIM created, not yet activated
+ * - onboard: eSIM is being provisioned
+ * - in-use: eSIM is active and in use
+ * - used up: All data has been consumed
+ * - expired: Validity period has ended
+ * - canceled: Order was canceled
+ * - suspended: Temporarily suspended
+ * - revoked: Permanently revoked
+ * 
+ * Internal Statuses:
+ * - pending: Ready to activate
+ * - active: Currently active
+ * - expired: Validity period ended
+ * - depleted: All data used
+ * - failed: Error or revoked
+ * 
+ * Priority: expired > depleted > active > failed > pending
+ */
 export function determineStatus(
   roamStatus?: string,
   activatedAt?: string | null,
   expiresAt?: string | null,
   dataRemainingBytes?: number | null
 ): string {
-  // If expired by date
-  if (expiresAt && new Date(expiresAt) < new Date()) {
-    return 'expired';
+  const now = new Date();
+  
+  // Map Roam statuses first
+  if (roamStatus) {
+    const normalizedStatus = roamStatus.toLowerCase();
+    
+    // Failed states
+    if (['canceled', 'cancelled', 'suspended', 'revoked'].includes(normalizedStatus)) {
+      return 'failed';
+    }
+    
+    // Expired state
+    if (normalizedStatus === 'expired') {
+      return 'expired';
+    }
+    
+    // Depleted state
+    if (normalizedStatus === 'used up') {
+      return 'depleted';
+    }
+    
+    // Active states
+    if (['in-use', 'onboard'].includes(normalizedStatus)) {
+      return 'active';
+    }
   }
-
-  // If no data remaining
-  if (dataRemainingBytes !== undefined && dataRemainingBytes !== null && dataRemainingBytes <= 0) {
+  
+  // Check expiration by date
+  if (expiresAt) {
+    const expiryDate = new Date(expiresAt);
+    if (expiryDate < now) {
+      return 'expired';
+    }
+  }
+  
+  // Check data depletion
+  if (dataRemainingBytes !== null && dataRemainingBytes !== undefined && dataRemainingBytes <= 0) {
     return 'depleted';
   }
-
-  // If activated
+  
+  // Check if activated and has data/time remaining
   if (activatedAt) {
     return 'active';
   }
-
-  // Check Roam status
-  if (roamStatus) {
-    const status = roamStatus.toLowerCase();
-    if (status.includes('active') || status.includes('installed')) {
-      return 'active';
-    }
-    if (status.includes('expired')) {
-      return 'expired';
-    }
-    if (status.includes('error') || status.includes('failed')) {
-      return 'failed';
-    }
-  }
-
-  // Default to pending
+  
+  // Default to pending (new status or not yet activated)
   return 'pending';
+}
+
+/**
+ * Get human-readable description for eSIM status
+ */
+export function getStatusDescription(status: string): string {
+  const descriptions: Record<string, string> = {
+    pending: "eSIM is ready to activate. Scan QR code to install.",
+    active: "eSIM is installed and active",
+    expired: "eSIM validity period has ended",
+    depleted: "All data has been used",
+    failed: "There was an error with this eSIM"
+  };
+  return descriptions[status] || "Unknown status";
 }
 
 /**
  * Transform database record (snake_case) to UI format (camelCase)
  * Use this when reading from esim_profiles table
  * 
- * @param record - Database record from esim_profiles table
+ * @param record - Database record from esim_profiles table (can include joined order data)
  * @returns ParsedESimProfile for UI consumption
  */
-export function mapDatabaseToUI(record: ESimProfileRow): ParsedESimProfile {
+export function mapDatabaseToUI(record: any): ParsedESimProfile {
+  // Extract shopify_order_number from joined orders table if available
+  const shopifyOrderNumber = record.orders?.shopify_order_number || undefined;
+  
   return {
     id: record.id,
     userId: record.user_id,
@@ -180,19 +234,18 @@ export function mapDatabaseToUI(record: ESimProfileRow): ParsedESimProfile {
     priceAmount: Number(record.price_amount),
     priceCurrency: record.price_currency,
     status: record.status,
-    roamStatus: record.roam_status || undefined,
     iccid: record.iccid,
     lpaString: record.lpa_string,
     smdpAddress: record.smdp_address || undefined,
     iosActivationCode: record.ios_activation_code || undefined,
     qrCodeUrl: record.qr_code_url || undefined,
-    displayId: record.display_id || undefined,
     dataRemainingBytes: record.data_remaining_bytes || undefined,
     usageData: record.usage_data,
     purchasedAt: record.purchased_at,
     activatedAt: record.activated_at || undefined,
     expiresAt: record.expires_at || undefined,
     lastSyncedAt: record.last_synced_at || undefined,
+    shopifyOrderNumber,
   };
 }
 
@@ -255,13 +308,11 @@ export function mapRoamItemToProfile(
       priceAmount: item.price || item.amount || 0,
       priceCurrency: item.currency || 'USD',
       status,
-      roamStatus: profile.status,
       iccid: profile.iccid,
       lpaString: profile.lpa,
       smdpAddress: activationData.smdpAddress,
       iosActivationCode: activationData.iosActivationCode,
       qrCodeUrl: profile.qrCode || profile.qrCodeUrl,
-      displayId: profile.displayId || profile.iccid.slice(-8),
       dataRemainingBytes: profile.dataRemainingBytes,
       usageData: profile.usageData,
       purchasedAt: orderDate,
