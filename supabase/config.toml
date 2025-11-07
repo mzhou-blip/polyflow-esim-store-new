@@ -35,3 +35,6 @@ verify_jwt = true
 
 [functions.get-shared-esim]
 verify_jwt = false
+
+[functions.sync-and-refresh-esims]
+verify_jwt = true

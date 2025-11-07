@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { fulfillShopifyOrder } from '../_shared/shopify-fulfillment.ts'
+import { syncEsimProfilesFromRoam } from '../_shared/sync-esim-profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -122,24 +123,22 @@ Deno.serve(async (req) => {
       )
     }
 
-    // Call roam-get-order function
-    console.log('📞 Calling roam-get-order function...')
-    
-    const { data: getOrderResult, error: getOrderError } = await supabase.functions.invoke(
-      'roam-get-order',
-      {
-        body: { roamOrderId: order.roam_order_id }
-      }
+    // Sync eSIM profiles from Roam API using shared function
+    console.log('📞 Syncing eSIM profiles from Roam...')
+
+    const syncResult = await syncEsimProfilesFromRoam(
+      order.roam_order_id,
+      order.id,
+      order.user_id
     )
 
-    if (getOrderError) {
-      console.error('❌ Error calling roam-get-order:', getOrderError)
+    if (!syncResult.success) {
+      console.error('❌ Sync failed:', syncResult.error)
       
-      // Update order with error
       await supabase
         .from('orders')
         .update({
-          last_fulfillment_error: JSON.stringify(getOrderError),
+          last_fulfillment_error: syncResult.error || 'Failed to sync eSIMs',
           fulfillment_attempts: (order.fulfillment_attempts || 0) + 1,
           updated_at: new Date().toISOString()
         })
@@ -148,50 +147,24 @@ Deno.serve(async (req) => {
       return new Response(
         JSON.stringify({ 
           success: false, 
-          error: 'Failed to retrieve order from Roam API',
-          details: getOrderError
+          error: syncResult.error || 'Failed to sync eSIMs'
         }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    if (!getOrderResult.success) {
-      console.error('❌ roam-get-order returned error:', getOrderResult.error)
-      
-      await supabase
-        .from('orders')
-        .update({
-          last_fulfillment_error: getOrderResult.error,
-          fulfillment_attempts: (order.fulfillment_attempts || 0) + 1,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', order.id)
-      
-      return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: getOrderResult.error 
-        }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
+    console.log(`✅ Synced ${syncResult.synced} eSIM(s), skipped ${syncResult.skipped}, failed ${syncResult.failed}`)
 
-    console.log('✅ eSIM profiles retrieved successfully')
-
-    // Update order with eSIM details
+    // Update order status to completed
     const { data: updatedOrder, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'completed',
-        roam_status: getOrderResult.orderData.status,
-        esim_activation_codes: getOrderResult.esimActivationCodes,
-        esim_qr_codes: getOrderResult.esimQrCodes,
-        roam_items_status: getOrderResult.orderData.items,
-        fulfillment_completed_at: getOrderResult.orderData.updatedAt,
+        fulfillment_completed_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-        roam_transaction_ref: getOrderResult.orderData.idempotencyKey,
-        last_fulfillment_error: null // Clear any previous errors
+        last_fulfillment_error: null,
+        migrated_to_profiles: true // Mark as synced
       })
       .eq('id', order.id)
       .select()
@@ -209,7 +182,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    console.log('✅ Order updated successfully with eSIM details')
+    console.log('✅ Order updated successfully')
 
     // Fulfill the Shopify order
     if (order.shopify_order_id) {
@@ -252,7 +225,7 @@ Deno.serve(async (req) => {
         order: {
           id: updatedOrder.id,
           status: updatedOrder.status,
-          esim_count: getOrderResult.esimActivationCodes.length
+          esim_count: syncResult.synced
         }
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

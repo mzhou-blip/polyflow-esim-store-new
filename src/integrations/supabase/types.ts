@@ -222,6 +222,7 @@ export type Database = {
           items: Json
           last_fulfillment_error: string | null
           last_manual_check_at: string | null
+          migrated_to_profiles: boolean | null
           roam_items_status: Json | null
           roam_order_id: string | null
           roam_status: string | null
@@ -252,6 +253,7 @@ export type Database = {
           items: Json
           last_fulfillment_error?: string | null
           last_manual_check_at?: string | null
+          migrated_to_profiles?: boolean | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null
@@ -282,6 +284,7 @@ export type Database = {
           items?: Json
           last_fulfillment_error?: string | null
           last_manual_check_at?: string | null
+          migrated_to_profiles?: boolean | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null

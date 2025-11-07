@@ -19,6 +19,7 @@ const MyESims = () => {
   const [esims, setEsims] = useState<ParsedESimProfile[]>([]);
   const [filteredEsims, setFilteredEsims] = useState<ParsedESimProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [selectedEsim, setSelectedEsim] = useState<ParsedESimProfile | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -164,6 +165,48 @@ const MyESims = () => {
     }
   };
 
+  const handleRefreshAll = async () => {
+    setRefreshing('all');
+    
+    try {
+      toast.info('🔄 Syncing your eSIMs...', { duration: 2000 });
+      
+      const { data, error } = await supabase.functions.invoke('sync-and-refresh-esims');
+      
+      if (error) throw error;
+      
+      if (data.success) {
+        const { migrated, refreshed, skipped, failed } = data.summary;
+        
+        // Reload eSIMs
+        await loadEsims();
+        
+        // Show detailed results
+        if (migrated > 0 || refreshed > 0) {
+          toast.success(
+            `✅ Sync complete! ${migrated > 0 ? `Imported ${migrated} eSIM(s). ` : ''}${refreshed > 0 ? `Refreshed ${refreshed} eSIM(s).` : ''}${skipped > 0 ? ` Skipped ${skipped} (too recent).` : ''}`,
+            { duration: 5000 }
+          );
+        } else if (skipped > 0) {
+          toast.info(`All ${skipped} eSIM(s) are up to date (synced within last 5 minutes)`, { duration: 4000 });
+        } else {
+          toast.success('All eSIMs are up to date!');
+        }
+        
+        if (failed > 0) {
+          toast.error(`⚠️ ${failed} eSIM(s) failed to sync. Please try again later.`);
+        }
+      } else {
+        toast.error(data.error || 'Failed to sync eSIMs');
+      }
+    } catch (error) {
+      console.error('Error syncing eSIMs:', error);
+      toast.error('Failed to sync eSIMs');
+    } finally {
+      setRefreshing(null);
+    }
+  };
+
   const handleViewDetails = (esim: ParsedESimProfile) => {
     setSelectedEsim(esim);
     setDialogOpen(true);
@@ -207,8 +250,16 @@ const MyESims = () => {
                 Manage and view all your eSIM profiles ({esims.length} total)
               </p>
             </div>
-            <Button variant="outline" onClick={loadEsims}>
-              <RefreshCw className="h-4 w-4 mr-2" />
+            <Button 
+              variant="outline" 
+              onClick={handleRefreshAll}
+              disabled={isRefreshing || refreshing === 'all'}
+            >
+              {isRefreshing || refreshing === 'all' ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4 mr-2" />
+              )}
               Refresh All
             </Button>
           </div>
