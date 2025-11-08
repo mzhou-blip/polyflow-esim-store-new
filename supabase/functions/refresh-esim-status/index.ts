@@ -92,13 +92,12 @@ Deno.serve(async (req) => {
         console.log(`🔍 Refreshing ICCID: ${profile.iccid}`)
 
         // Call Roam API to get latest eSIM status
-        // Note: Adjust this endpoint based on actual Roam API documentation
         const roamResponse = await fetch(
-          `https://api.roam.fyi/v1/esims/${profile.iccid}`,
+          `https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway/v1/esims/${profile.iccid}`,
           {
             method: 'GET',
             headers: {
-              'Authorization': `Bearer ${roamApiKey}`,
+              'X-API-Key': roamApiKey,
               'Content-Type': 'application/json',
             },
           }
@@ -115,18 +114,54 @@ Deno.serve(async (req) => {
           continue
         }
 
-        const roamData = await roamResponse.json()
-        console.log(`✅ Got Roam data for ${profile.iccid}`)
+        const roamResponseJson = await roamResponse.json()
 
-        // Update profile in database with Roam status directly
+        // Check for success and proper data structure
+        if (!roamResponseJson.success || !roamResponseJson.data?.esim) {
+          console.error(`❌ Invalid response structure for ${profile.iccid}:`, roamResponseJson)
+          refreshResults.push({
+            id: profile.id,
+            iccid: profile.iccid,
+            success: false,
+            error: 'Invalid API response structure',
+          })
+          continue
+        }
+
+        const esimData = roamResponseJson.data.esim
+        console.log(`✅ Got Roam data for ${profile.iccid}:`, {
+          status: esimData.status,
+          dataRemaining: esimData.dataRemainingBytes,
+          activated: esimData.activatedAt,
+          expires: esimData.expiresAt
+        })
+
+        // Build comprehensive usage data object
+        const usageData = {
+          dataUsedBytes: esimData.dataUsedBytes,
+          dataTotalBytes: esimData.dataTotalBytes,
+          dataRemainingBytes: esimData.dataRemainingBytes,
+          usagePercentage: esimData.usagePercentage,
+          daysUntilExpiry: esimData.daysUntilExpiry,
+          imsi: esimData.imsi,
+          msisdn: esimData.msisdn,
+          eid: esimData.eid,
+          apn: esimData.apn,
+          smdpStatus: esimData.smdpStatus,
+          installationTime: esimData.installationTime,
+          updatedAt: esimData.updatedAt,
+          plans: esimData.plans
+        }
+
+        // Update profile in database with complete Roam data
         const { error: updateError } = await supabase
           .from('esim_profiles')
           .update({
-            status: roamData.status, // Direct Roam status
-            data_remaining_bytes: roamData.dataRemainingBytes || null,
-            usage_data: roamData.usageData || null,
-            activated_at: roamData.activatedAt || profile.activated_at,
-            expires_at: roamData.expiresAt || profile.expires_at,
+            status: esimData.status,
+            data_remaining_bytes: esimData.dataRemainingBytes || null,
+            usage_data: usageData,
+            activated_at: esimData.activatedAt || profile.activated_at,
+            expires_at: esimData.expiresAt || profile.expires_at,
             last_synced_at: new Date().toISOString(),
           })
           .eq('id', profile.id)
@@ -145,7 +180,11 @@ Deno.serve(async (req) => {
             id: profile.id,
             iccid: profile.iccid,
             success: true,
-            status: roamData.status, // Return Roam status
+            status: esimData.status,
+            dataRemainingBytes: esimData.dataRemainingBytes,
+            activatedAt: esimData.activatedAt,
+            expiresAt: esimData.expiresAt,
+            usagePercentage: esimData.usagePercentage,
           })
         }
       } catch (error) {
