@@ -334,11 +334,15 @@ export const ESimProfileDialog = ({
                   {filteredCoverage.map((country) => (
                     <div key={country.locationCode} className="flex items-center gap-3 p-3 rounded-lg border">
                       {/* Flag */}
-                      <img 
-                        src={country.locationLogo || `https://flagcdn.com/w80/${country.locationCode.toLowerCase()}.png`}
-                        alt={country.locationName}
-                        className="w-8 h-6 rounded object-cover"
-                      />
+                <img 
+                  src={
+                    country.locationLogo?.startsWith('http') 
+                      ? country.locationLogo 
+                      : `https://flagcdn.com/w80/${country.locationCode.toLowerCase()}.png`
+                  }
+                  alt={country.locationName}
+                  className="w-8 h-6 rounded object-cover"
+                />
                       
                       {/* Country Name */}
                       <span className="flex-1 font-medium">{country.locationName}</span>
