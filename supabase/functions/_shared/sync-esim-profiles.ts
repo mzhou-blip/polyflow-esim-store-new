@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { parseLPA, parseProductCode } from './esim-utils.ts'
+import { getOrder } from './roam-api-client.ts'
 
 interface SyncResult {
   success: boolean
@@ -35,30 +36,12 @@ export async function syncEsimProfilesFromRoam(
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-    const roamApiKey = Deno.env.get('ROAM_API_KEY')!
-    const roamApiBaseUrl = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
-
     console.log(`🔄 Syncing eSIMs for Roam order: ${roamOrderId}`)
 
-    // Call Roam API
-    const response = await fetch(`${roamApiBaseUrl}/v1/orders/${roamOrderId}`, {
-      method: 'GET',
-      headers: {
-        'X-API-Key': roamApiKey,
-        'Content-Type': 'application/json'
-      }
-    })
+    // Call Roam API using shared client
+    const roamData = await getOrder(roamOrderId)
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error(`❌ Roam API error: ${response.status}`, errorText)
-      result.error = `Roam API error: ${response.status}`
-      return result
-    }
-
-    const roamData = await response.json()
-
-    if (!roamData.success || !roamData.data?.order) {
+    if (!roamData.data?.order) {
       console.error('❌ Invalid Roam API response structure')
       result.error = 'Invalid response from Roam API'
       return result

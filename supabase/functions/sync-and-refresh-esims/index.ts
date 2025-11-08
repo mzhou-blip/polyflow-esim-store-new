@@ -1,13 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { syncEsimProfilesFromRoam } from '../_shared/sync-esim-profiles.ts'
+import { refreshSingleEsim } from '../_shared/refresh-single-esim.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const ROAM_API_KEY = Deno.env.get('ROAM_API_KEY')!
-const ROAM_API_BASE = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -114,7 +113,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    // PHASE 2: STATUS REFRESH
+    // PHASE 2: STATUS REFRESH (using shared function)
     console.log('🔄 Phase 2: Refreshing eSIM status...')
     
     const { data: existingProfiles, error: profilesError } = await supabase
@@ -126,68 +125,19 @@ Deno.serve(async (req) => {
       console.log(`📱 Found ${existingProfiles.length} eSIMs to refresh`)
       
       for (const profile of existingProfiles) {
-        try {
-          // Check rate limit (5 minutes)
-          if (profile.last_synced_at) {
-            const lastSync = new Date(profile.last_synced_at).getTime()
-            const now = Date.now()
-            const minutesSinceSync = (now - lastSync) / 1000 / 60
-            
-            if (minutesSinceSync < 5) {
-              console.log(`⏭️ Skipping ${profile.iccid} - synced ${Math.floor(minutesSinceSync)}m ago`)
-              skipped++
-              continue
-            }
-          }
-          
-          // Call Roam API to get eSIM status
-          const roamResponse = await fetch(
-            `${ROAM_API_BASE}/v1/esims/${profile.iccid}`,
-            {
-              headers: {
-                'X-API-Key': ROAM_API_KEY,
-                'Content-Type': 'application/json'
-              }
-            }
-          )
-          
-          if (!roamResponse.ok) {
-            console.error(`❌ Roam API error for ${profile.iccid}: ${roamResponse.status}`)
-            failed++
-            continue
-          }
-          
-          const roamData = await roamResponse.json()
-          
-          if (!roamData.success || !roamData.data?.esim) {
-            console.error(`❌ Invalid response for ${profile.iccid}`)
-            failed++
-            continue
-          }
-          
-          const esim = roamData.data.esim
-          
-          // Update profile with latest Roam status directly
-          const { error: updateError } = await supabase
-            .from('esim_profiles')
-            .update({
-              status: esim.status, // Direct Roam status
-              data_remaining_bytes: esim.dataRemaining || null,
-              activated_at: esim.activatedAt || profile.activated_at,
-              expires_at: esim.expiresAt || profile.expires_at,
-              last_synced_at: new Date().toISOString()
-            })
-            .eq('id', profile.id)
-          
-          if (updateError) {
-            console.error('❌ Error updating profile:', updateError)
-            failed++
-          } else {
-            console.log('✅ Refreshed:', profile.iccid)
-            refreshed++
-          }
-        } catch (profileError) {
-          console.error(`❌ Error refreshing ${profile.iccid}:`, profileError)
+        const result = await refreshSingleEsim(supabase, profile, {
+          skipRateLimit: false,
+          rateLimitMinutes: 5
+        })
+
+        if (result.success && !result.skipped) {
+          console.log(`✅ Refreshed: ${result.iccid}`)
+          refreshed++
+        } else if (result.skipped) {
+          console.log(`⏭️ ${result.skipReason}`)
+          skipped++
+        } else {
+          console.error(`❌ Failed to refresh ${result.iccid}: ${result.error}`)
           failed++
         }
       }

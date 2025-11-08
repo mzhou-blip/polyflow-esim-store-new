@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
+import { refreshSingleEsim } from '../_shared/refresh-single-esim.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,7 +20,6 @@ Deno.serve(async (req) => {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const roamApiKey = Deno.env.get('ROAM_API_KEY')!
     
     // Get user from JWT
     const authHeader = req.headers.get('Authorization')
@@ -86,116 +86,22 @@ Deno.serve(async (req) => {
 
     const refreshResults = []
 
-    // Refresh each profile
+    // Refresh each profile using shared function
     for (const profile of profiles) {
-      try {
-        console.log(`🔍 Refreshing ICCID: ${profile.iccid}`)
+      const result = await refreshSingleEsim(supabase, profile, {
+        skipRateLimit: false,
+        rateLimitMinutes: 5
+      })
 
-        // Call Roam API to get latest eSIM status
-        const roamResponse = await fetch(
-          `https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway/v1/esims/${profile.iccid}`,
-          {
-            method: 'GET',
-            headers: {
-              'X-API-Key': roamApiKey,
-              'Content-Type': 'application/json',
-            },
-          }
-        )
-
-        if (!roamResponse.ok) {
-          console.error(`❌ Roam API error for ${profile.iccid}:`, roamResponse.status)
-          refreshResults.push({
-            id: profile.id,
-            iccid: profile.iccid,
-            success: false,
-            error: `Roam API returned ${roamResponse.status}`,
-          })
-          continue
-        }
-
-        const roamResponseJson = await roamResponse.json()
-
-        // Check for success and proper data structure
-        if (!roamResponseJson.success || !roamResponseJson.data?.esim) {
-          console.error(`❌ Invalid response structure for ${profile.iccid}:`, roamResponseJson)
-          refreshResults.push({
-            id: profile.id,
-            iccid: profile.iccid,
-            success: false,
-            error: 'Invalid API response structure',
-          })
-          continue
-        }
-
-        const esimData = roamResponseJson.data.esim
-        console.log(`✅ Got Roam data for ${profile.iccid}:`, {
-          status: esimData.status,
-          dataRemaining: esimData.dataRemainingBytes,
-          activated: esimData.activatedAt,
-          expires: esimData.expiresAt
-        })
-
-        // Build comprehensive usage data object
-        const usageData = {
-          dataUsedBytes: esimData.dataUsedBytes,
-          dataTotalBytes: esimData.dataTotalBytes,
-          dataRemainingBytes: esimData.dataRemainingBytes,
-          usagePercentage: esimData.usagePercentage,
-          daysUntilExpiry: esimData.daysUntilExpiry,
-          imsi: esimData.imsi,
-          msisdn: esimData.msisdn,
-          eid: esimData.eid,
-          apn: esimData.apn,
-          smdpStatus: esimData.smdpStatus,
-          installationTime: esimData.installationTime,
-          updatedAt: esimData.updatedAt,
-          plans: esimData.plans
-        }
-
-        // Update profile in database with complete Roam data
-        const { error: updateError } = await supabase
-          .from('esim_profiles')
-          .update({
-            status: esimData.status,
-            data_remaining_bytes: esimData.dataRemainingBytes || null,
-            usage_data: usageData,
-            activated_at: esimData.activatedAt || profile.activated_at,
-            expires_at: esimData.expiresAt || profile.expires_at,
-            last_synced_at: new Date().toISOString(),
-          })
-          .eq('id', profile.id)
-
-        if (updateError) {
-          console.error(`❌ Error updating profile ${profile.id}:`, updateError)
-          refreshResults.push({
-            id: profile.id,
-            iccid: profile.iccid,
-            success: false,
-            error: 'Database update failed',
-          })
-        } else {
-          console.log(`✅ Updated profile ${profile.id}`)
-          refreshResults.push({
-            id: profile.id,
-            iccid: profile.iccid,
-            success: true,
-            status: esimData.status,
-            dataRemainingBytes: esimData.dataRemainingBytes,
-            activatedAt: esimData.activatedAt,
-            expiresAt: esimData.expiresAt,
-            usagePercentage: esimData.usagePercentage,
-          })
-        }
-      } catch (error) {
-        console.error(`❌ Error refreshing ${profile.iccid}:`, error)
-        refreshResults.push({
-          id: profile.id,
-          iccid: profile.iccid,
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        })
-      }
+      refreshResults.push({
+        id: result.profileId,
+        iccid: result.iccid,
+        success: result.success,
+        status: result.status,
+        error: result.error,
+        skipped: result.skipped,
+        skipReason: result.skipReason
+      })
     }
 
     return new Response(

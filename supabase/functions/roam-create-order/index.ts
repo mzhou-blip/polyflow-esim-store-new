@@ -1,13 +1,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createOrder } from '../_shared/roam-api-client.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const ROAM_API_BASE_URL = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
-const ROAM_API_KEY = Deno.env.get('ROAM_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
@@ -72,30 +71,13 @@ serve(async (req) => {
     
     console.log('All products mapped, calling Roam API...')
     
-    // 3. Call Roam API
-    const roamResponse = await fetch(
-      `${ROAM_API_BASE_URL}/v1/orders/create`,
-      {
-        method: 'POST',
-        headers: {
-          'X-API-Key': ROAM_API_KEY!,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          idempotencyKey: `order-${orderId}`,
-          products
-        })
-      }
-    )
+    // 3. Call Roam API using shared client
+    const roamData = await createOrder({
+      idempotencyKey: `order-${orderId}`,
+      products
+    })
     
-    const roamData = await roamResponse.json()
-    
-    console.log('Roam API response status:', roamResponse.status)
     console.log('Roam API response:', JSON.stringify(roamData, null, 2))
-    
-    if (!roamData.success) {
-      throw new Error(`Roam API error: ${JSON.stringify(roamData)}`)
-    }
     
     const roamOrder = roamData.data.order
     

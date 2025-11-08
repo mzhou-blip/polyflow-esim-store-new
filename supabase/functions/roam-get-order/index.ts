@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
+import { getOrder } from '../_shared/roam-api-client.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -94,35 +95,11 @@ Deno.serve(async (req) => {
 
     console.log('📞 Calling Roam API for order:', finalRoamOrderId)
 
-    // Call Roam API
-    const roamApiKey = Deno.env.get('ROAM_API_KEY')!
-    const roamApiBaseUrl = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
-    
-    const response = await fetch(`${roamApiBaseUrl}/v1/orders/${finalRoamOrderId}`, {
-      method: 'GET',
-      headers: {
-        'X-API-Key': roamApiKey,
-        'Content-Type': 'application/json'
-      }
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error('❌ Roam API error:', response.status, errorText)
-      return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: `Roam API error: ${response.status}`,
-          details: errorText
-        }),
-        { status: response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const orderData: RoamOrderResponse = await response.json()
+    // Call Roam API using shared client
+    const orderData: RoamOrderResponse = await getOrder(finalRoamOrderId)
     console.log('✅ Roam API response:', JSON.stringify(orderData, null, 2))
 
-    if (!orderData.success || !orderData.data?.order) {
+    if (!orderData.data?.order) {
       console.error('❌ Invalid response structure')
       return new Response(
         JSON.stringify({ success: false, error: 'Invalid response from Roam API' }),
