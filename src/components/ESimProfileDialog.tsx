@@ -1,14 +1,18 @@
+import { useState, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Copy, Download, Share2, RefreshCw, Loader2, Info } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Copy, Download, Share2, RefreshCw, Loader2, Info, Search } from "lucide-react";
 import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, formatBytes, getRegionFlagUrl, getStatusDescription, isActiveStatus } from "@/lib/esimDataMapper";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useShopifyProducts } from "@/hooks/useShopifyProducts";
+import { getNetworkCoverage } from "@/lib/productDataUtils";
 
 interface ESimProfileDialogProps {
   esim: ParsedESimProfile | null;
@@ -30,6 +34,9 @@ export const ESimProfileDialog = ({
   readOnly = false 
 }: ESimProfileDialogProps) => {
   if (!esim) return null;
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const { data: productsData } = useShopifyProducts();
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -54,6 +61,33 @@ export const ESimProfileDialog = ({
     ? Math.max(0, Math.min(100, (esim.dataRemainingBytes / totalDataBytes) * 100))
     : 0;
 
+  // Find matching product by product code
+  const matchingProduct = useMemo(() => {
+    if (!productsData || !esim.productCode) return null;
+    
+    return productsData.find((product: any) => {
+      const roamCode = product.node.roamCode?.value;
+      return roamCode === esim.productCode;
+    });
+  }, [productsData, esim.productCode]);
+
+  // Get coverage data
+  const coverageData = useMemo(() => {
+    if (!matchingProduct) return [];
+    return getNetworkCoverage(matchingProduct);
+  }, [matchingProduct]);
+
+  // Filter coverage by search
+  const filteredCoverage = useMemo(() => {
+    if (!searchQuery) return coverageData;
+    
+    const query = searchQuery.toLowerCase();
+    return coverageData.filter(country => 
+      country.locationName.toLowerCase().includes(query) ||
+      country.locationCode.toLowerCase().includes(query)
+    );
+  }, [coverageData, searchQuery]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -75,83 +109,9 @@ export const ESimProfileDialog = ({
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* QR Code Section */}
-          {esim.qrCodeUrl && (
-            <div className="flex flex-col items-center space-y-3 bg-muted/30 p-6 rounded-lg">
-              <img 
-                src={esim.qrCodeUrl} 
-                alt="eSIM QR Code" 
-                className="w-64 h-64 bg-white p-4 rounded-lg"
-              />
-              <Button variant="outline" onClick={downloadQR}>
-                <Download className="h-4 w-4 mr-2" />
-                Download QR Code
-              </Button>
-            </div>
-          )}
-
-          {/* Manual Installation */}
+          {/* eSIM Details Section - Moved to top */}
           <div className="space-y-3">
-            <h3 className="font-semibold">Manual Installation Details</h3>
-            
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">LPA String</span>
-                <Button 
-                  variant="ghost" 
-                  size="sm"
-                  onClick={() => copyToClipboard(esim.lpaString, 'LPA String')}
-                >
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="bg-muted p-3 rounded font-mono text-xs break-all">
-                {esim.lpaString}
-              </div>
-            </div>
-
-            {esim.smdpAddress && (
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">SM-DP+ Address</span>
-                  <Button 
-                    variant="ghost" 
-                    size="sm"
-                    onClick={() => copyToClipboard(esim.smdpAddress!, 'SM-DP+ Address')}
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="bg-muted p-3 rounded font-mono text-xs break-all">
-                  {esim.smdpAddress}
-                </div>
-              </div>
-            )}
-
-            {esim.iosActivationCode && (
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">iOS Activation Code</span>
-                  <Button 
-                    variant="ghost" 
-                    size="sm"
-                    onClick={() => copyToClipboard(esim.iosActivationCode!, 'iOS Activation Code')}
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="bg-muted p-3 rounded font-mono text-xs break-all">
-                  {esim.iosActivationCode}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Technical Details */}
-          <div className="space-y-3">
-            <h3 className="font-semibold">Technical Details</h3>
+            <h3 className="font-semibold">eSIM Details</h3>
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <p className="text-muted-foreground">ICCID</p>
@@ -190,10 +150,130 @@ export const ESimProfileDialog = ({
 
           <Separator />
 
-          {/* Usage Information */}
-          <div className="space-y-3">
-            <h3 className="font-semibold">Usage Information</h3>
-            <div className="space-y-3">
+          {/* Tabbed Content */}
+          <Tabs defaultValue="install" className="w-full">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="install">Install</TabsTrigger>
+              <TabsTrigger value="usage">Usage</TabsTrigger>
+              <TabsTrigger value="coverage">Coverage & Networks</TabsTrigger>
+            </TabsList>
+
+            {/* Install Tab */}
+            <TabsContent value="install" className="space-y-4">
+              <h3 className="font-semibold">Scan QR code to Install</h3>
+              
+              {/* QR Code Section */}
+              {esim.qrCodeUrl && (
+                <div className="flex flex-col items-center space-y-3 bg-muted/30 p-6 rounded-lg">
+                  <img 
+                    src={esim.qrCodeUrl} 
+                    alt="eSIM QR Code" 
+                    className="w-64 h-64 bg-white p-4 rounded-lg"
+                  />
+                  <Button variant="outline" onClick={downloadQR}>
+                    <Download className="h-4 w-4 mr-2" />
+                    Download QR Code
+                  </Button>
+                </div>
+              )}
+
+              <Separator />
+
+              {/* Manual Installation */}
+              <div className="space-y-3">
+                <h3 className="font-semibold">Manual Installation Details</h3>
+                
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">LPA String</span>
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
+                      onClick={() => copyToClipboard(esim.lpaString, 'LPA String')}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="bg-muted p-3 rounded font-mono text-xs break-all">
+                    {esim.lpaString}
+                  </div>
+                </div>
+
+                {esim.smdpAddress && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-muted-foreground">SM-DP+ Address</span>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => copyToClipboard(esim.smdpAddress!, 'SM-DP+ Address')}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="bg-muted p-3 rounded font-mono text-xs break-all">
+                      {esim.smdpAddress}
+                    </div>
+                  </div>
+                )}
+
+                {esim.iosActivationCode && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-muted-foreground">iOS Activation Code</span>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => copyToClipboard(esim.iosActivationCode!, 'iOS Activation Code')}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="bg-muted p-3 rounded font-mono text-xs break-all">
+                      {esim.iosActivationCode}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <Separator />
+
+              {/* Installation Instructions */}
+              <Tabs defaultValue="ios" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="ios">iOS Instructions</TabsTrigger>
+                  <TabsTrigger value="android">Android Instructions</TabsTrigger>
+                </TabsList>
+                <TabsContent value="ios" className="space-y-2 text-sm">
+                  <ol className="list-decimal list-inside space-y-2">
+                    <li>Open <strong>Settings</strong> on your iPhone</li>
+                    <li>Tap <strong>Cellular</strong> or <strong>Mobile Data</strong></li>
+                    <li>Tap <strong>Add eSIM</strong></li>
+                    <li>Choose <strong>Use QR Code</strong></li>
+                    <li>Scan the QR code above or tap <strong>Enter Details Manually</strong></li>
+                    <li>If entering manually, use the SM-DP+ Address and Activation Code above</li>
+                    <li>Follow the on-screen instructions to complete activation</li>
+                  </ol>
+                </TabsContent>
+                <TabsContent value="android" className="space-y-2 text-sm">
+                  <ol className="list-decimal list-inside space-y-2">
+                    <li>Open <strong>Settings</strong> on your Android device</li>
+                    <li>Tap <strong>Network & Internet</strong> or <strong>Connections</strong></li>
+                    <li>Tap <strong>Mobile Network</strong> or <strong>SIM Manager</strong></li>
+                    <li>Tap <strong>Add</strong> or <strong>Add eSIM</strong></li>
+                    <li>Choose <strong>Scan QR Code</strong></li>
+                    <li>Scan the QR code above or enter the LPA string manually</li>
+                    <li>Follow the on-screen instructions to complete activation</li>
+                  </ol>
+                  <p className="text-muted-foreground text-xs mt-2">
+                    Note: Steps may vary slightly depending on your Android device manufacturer.
+                  </p>
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
+
+            {/* Usage Tab */}
+            <TabsContent value="usage" className="space-y-3">
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Data Package</span>
                 <span className="font-medium">
@@ -201,7 +281,7 @@ export const ESimProfileDialog = ({
                 </span>
               </div>
 
-              {esim.dataRemainingBytes !== null && (
+              {esim.dataRemainingBytes !== null && isActiveStatus(esim.status) && (
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Data Remaining</span>
@@ -233,41 +313,56 @@ export const ESimProfileDialog = ({
                   </div>
                 )}
               </div>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Installation Instructions */}
-          <Tabs defaultValue="ios" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="ios">iOS Instructions</TabsTrigger>
-              <TabsTrigger value="android">Android Instructions</TabsTrigger>
-            </TabsList>
-            <TabsContent value="ios" className="space-y-2 text-sm">
-              <ol className="list-decimal list-inside space-y-2">
-                <li>Open <strong>Settings</strong> on your iPhone</li>
-                <li>Tap <strong>Cellular</strong> or <strong>Mobile Data</strong></li>
-                <li>Tap <strong>Add eSIM</strong></li>
-                <li>Choose <strong>Use QR Code</strong></li>
-                <li>Scan the QR code above or tap <strong>Enter Details Manually</strong></li>
-                <li>If entering manually, use the SM-DP+ Address and Activation Code above</li>
-                <li>Follow the on-screen instructions to complete activation</li>
-              </ol>
             </TabsContent>
-            <TabsContent value="android" className="space-y-2 text-sm">
-              <ol className="list-decimal list-inside space-y-2">
-                <li>Open <strong>Settings</strong> on your Android device</li>
-                <li>Tap <strong>Network & Internet</strong> or <strong>Connections</strong></li>
-                <li>Tap <strong>Mobile Network</strong> or <strong>SIM Manager</strong></li>
-                <li>Tap <strong>Add</strong> or <strong>Add eSIM</strong></li>
-                <li>Choose <strong>Scan QR Code</strong></li>
-                <li>Scan the QR code above or enter the LPA string manually</li>
-                <li>Follow the on-screen instructions to complete activation</li>
-              </ol>
-              <p className="text-muted-foreground text-xs mt-2">
-                Note: Steps may vary slightly depending on your Android device manufacturer.
-              </p>
+
+            {/* Coverage & Networks Tab */}
+            <TabsContent value="coverage" className="space-y-4">
+              {/* Search Input */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input 
+                  placeholder="Search countries..." 
+                  className="pl-9"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              {/* Country List */}
+              {filteredCoverage.length > 0 ? (
+                <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                  {filteredCoverage.map((country) => (
+                    <div key={country.locationCode} className="flex items-center gap-3 p-3 rounded-lg border">
+                      {/* Flag */}
+                      <img 
+                        src={country.locationLogo || `https://flagcdn.com/w80/${country.locationCode.toLowerCase()}.png`}
+                        alt={country.locationName}
+                        className="w-8 h-6 rounded object-cover"
+                      />
+                      
+                      {/* Country Name */}
+                      <span className="flex-1 font-medium">{country.locationName}</span>
+                      
+                      {/* Network Badges */}
+                      <div className="flex gap-2 flex-wrap justify-end">
+                        {country.operatorList.map((operator, idx) => (
+                          <Badge key={idx} variant="secondary" className="text-xs">
+                            {operator.operatorName} {operator.networkType}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <p>
+                    {coverageData.length === 0 
+                      ? "No coverage information available for this eSIM." 
+                      : "No countries found matching your search."}
+                  </p>
+                </div>
+              )}
             </TabsContent>
           </Tabs>
 
