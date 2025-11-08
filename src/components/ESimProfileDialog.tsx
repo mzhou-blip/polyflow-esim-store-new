@@ -341,18 +341,19 @@ export const ESimProfileDialog = ({
                       : `https://flagcdn.com/w80/${country.locationCode.toLowerCase()}.png`
                   }
                   alt={country.locationName}
-                  className="w-8 h-6 rounded object-cover"
+                  className="w-8 h-8 rounded-full object-cover"
                 />
                       
                       {/* Country Name */}
                       <span className="flex-1 font-medium">{country.locationName}</span>
                       
-                      {/* Network Badges */}
-                      <div className="flex gap-2 flex-wrap justify-end">
+                      {/* Network List */}
+                      <div className="flex flex-col gap-1">
                         {country.operatorList.map((operator, idx) => (
-                          <Badge key={idx} variant="secondary" className="text-xs">
-                            {operator.operatorName} {operator.networkType}
-                          </Badge>
+                          <div key={idx} className="flex items-center gap-3 text-sm">
+                            <span className="font-medium min-w-[32px]">{operator.networkType}</span>
+                            <span className="text-muted-foreground">{operator.operatorName}</span>
+                          </div>
                         ))}
                       </div>
                     </div>
