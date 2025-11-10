@@ -50,7 +50,7 @@ export async function fulfillShopifyOrder(
         tracking_number: `ROAM-${Date.now()}`, // Unique tracking for digital delivery
         tracking_company: 'Digital Delivery',
         tracking_url: null,
-        notify_customer: false // Don't send Shopify email (we send our own with eSIM codes)
+        notify_customer: true // ✅ Send Shopify fulfillment email with eSIM data
       }
     }
 
