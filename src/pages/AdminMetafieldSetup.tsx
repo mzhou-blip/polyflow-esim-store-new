@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY } from '@/lib/shopify';
 import { generateProductImageUrl } from '@/lib/productDataUtils';
@@ -78,6 +79,11 @@ export default function AdminMetafieldSetup() {
   const [isLoadingDefinitions, setIsLoadingDefinitions] = useState(false);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [imageProgress, setImageProgress] = useState(0);
+  
+  // Unfulfilled orders states
+  const [unfulfilledOrders, setUnfulfilledOrders] = useState<any[]>([]);
+  const [isLoadingUnfulfilled, setIsLoadingUnfulfilled] = useState(false);
+  const [isRepairingOrder, setIsRepairingOrder] = useState<string | null>(null);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -497,6 +503,62 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const loadUnfulfilledOrders = async () => {
+    setIsLoadingUnfulfilled(true);
+    try {
+      toast.info('Loading unfulfilled orders...');
+      
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('status', 'completed')
+        .or('fulfillment_status.is.null,fulfillment_status.neq.fulfilled')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      setUnfulfilledOrders(data || []);
+      toast.success(`Found ${data?.length || 0} unfulfilled orders`);
+    } catch (error) {
+      toast.error('Failed to load unfulfilled orders', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsLoadingUnfulfilled(false);
+    }
+  };
+
+  const repairOrderFulfillment = async (orderId: string) => {
+    setIsRepairingOrder(orderId);
+    try {
+      toast.info('Repairing order fulfillment...');
+      
+      const { data, error } = await supabase.functions.invoke('repair-shopify-fulfillment', {
+        body: { orderId }
+      });
+
+      if (error) throw error;
+
+      if (data.success) {
+        toast.success('Order fulfillment repaired successfully!', {
+          description: 'Shopify order note updated and order fulfilled'
+        });
+        // Refresh the list
+        await loadUnfulfilledOrders();
+      } else {
+        throw new Error(data.error || 'Repair failed');
+      }
+    } catch (error) {
+      toast.error('Failed to repair order', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsRepairingOrder(null);
+    }
+  };
+
   const processAllProducts = async () => {
     const productsToProcess = products.filter(p => p.matchedJson);
     
@@ -813,6 +875,91 @@ export default function AdminMetafieldSetup() {
             </p>
           </div>
         )}
+      </Card>
+
+      {/* Shopify Fulfillment Management */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Wrench className="w-5 h-5" />
+            Shopify Fulfillment Management
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Repair orders that are completed but not fulfilled in Shopify. This will update the Shopify order note with eSIM data and create the fulfillment.
+          </p>
+          
+          <Button 
+            onClick={loadUnfulfilledOrders} 
+            disabled={isLoadingUnfulfilled}
+            variant="outline"
+          >
+            {isLoadingUnfulfilled && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            Load Unfulfilled Orders
+          </Button>
+
+          {unfulfilledOrders.length > 0 && (
+            <div className="rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Order ID</TableHead>
+                    <TableHead>Customer Email</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Shopify Order</TableHead>
+                    <TableHead>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {unfulfilledOrders.map(order => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs">
+                        {order.id.slice(0, 8)}...
+                      </TableCell>
+                      <TableCell>{order.customer_email}</TableCell>
+                      <TableCell>
+                        {new Date(order.created_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        {order.shopify_order_id ? (
+                          <span className="text-xs font-mono">#{order.shopify_order_number || order.shopify_order_id}</span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">No Shopify ID</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          onClick={() => repairOrderFulfillment(order.id)}
+                          disabled={!order.shopify_order_id || isRepairingOrder === order.id}
+                        >
+                          {isRepairingOrder === order.id ? (
+                            <>
+                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                              Repairing...
+                            </>
+                          ) : (
+                            <>
+                              <Wrench className="w-3 h-3 mr-1" />
+                              Fix Fulfillment
+                            </>
+                          )}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {unfulfilledOrders.length === 0 && !isLoadingUnfulfilled && (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              No unfulfilled orders found. All completed orders are fulfilled! ✅
+            </p>
+          )}
+        </CardContent>
       </Card>
 
       <div className="space-y-2">

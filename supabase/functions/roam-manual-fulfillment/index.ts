@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { fulfillShopifyOrder } from '../_shared/shopify-fulfillment.ts'
 import { syncEsimProfilesFromRoam } from '../_shared/sync-esim-profiles.ts'
+import { updateShopifyOrderNote } from '../_shared/update-shopify-order-note.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -183,6 +184,20 @@ Deno.serve(async (req) => {
     }
 
     console.log('✅ Order updated successfully')
+
+    // Update Shopify order note with eSIM data
+    if (order.shopify_order_id) {
+      const noteResult = await updateShopifyOrderNote(
+        supabase,
+        order.id,
+        order.shopify_order_id
+      )
+      
+      if (!noteResult.success) {
+        console.error('⚠️ Failed to update order note:', noteResult.error)
+        // Don't fail manual check - continue to fulfillment
+      }
+    }
 
     // Fulfill the Shopify order
     if (order.shopify_order_id) {
