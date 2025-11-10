@@ -1,3 +1,5 @@
+import { addESimOrderMetafields } from './add-esim-order-metafields.ts'
+
 interface FulfillmentResult {
   success: boolean
   fulfillmentId?: string
@@ -39,11 +41,15 @@ async function shopifyGraphQL(query: string, variables: any = {}) {
  * 
  * @param shopifyOrderId - Shopify's order ID (e.g., "6425387499707")
  * @param orderItems - Array of items (not used in GraphQL approach, fulfills all items)
+ * @param orderId - Internal order ID for fetching eSIM data (optional)
+ * @param supabaseClient - Supabase client for database access (optional)
  * @returns Fulfillment result with success status and detailed error if failed
  */
 export async function fulfillShopifyOrder(
   shopifyOrderId: string,
-  orderItems: Array<{ line_item_id: string; quantity: number }>
+  orderItems: Array<{ line_item_id: string; quantity: number }>,
+  orderId?: string,
+  supabaseClient?: any
 ): Promise<FulfillmentResult> {
   const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN')
   const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN')
@@ -194,6 +200,23 @@ export async function fulfillShopifyOrder(
       remainingQuantity: li.remainingQuantity,
       requiresShipping: li.lineItem.requiresShipping
     })))
+    
+    // Step 2.5: Add eSIM metafields for customer email
+    if (orderId && supabaseClient) {
+      console.log('📱 Step 2.5: Adding eSIM metafields for customer email...')
+      const metafieldResult = await addESimOrderMetafields(
+        supabaseClient,
+        orderId,
+        shopifyOrderId
+      )
+      
+      if (!metafieldResult.success) {
+        console.warn('⚠️ Could not add eSIM metafields:', metafieldResult.error)
+        // Continue anyway - metafields enhance email but aren't critical for fulfillment
+      } else {
+        console.log('✅ eSIM metafields added successfully')
+      }
+    }
     
     // Step 3: Create fulfillment using fulfillmentCreateV2
     console.log('🚀 Step 3: Creating fulfillment with notifyCustomer=true')

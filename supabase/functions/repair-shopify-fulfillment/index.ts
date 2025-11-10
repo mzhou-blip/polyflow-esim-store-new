@@ -104,7 +104,9 @@ Deno.serve(async (req) => {
     console.log('📦 Attempting fulfillment with comprehensive FO-first approach...')
     const fulfillResult = await fulfillShopifyOrder(
       order.shopify_order_id,
-      order.items
+      order.items,
+      order.id,
+      serviceSupabase
     )
 
     console.log('📊 Fulfillment result:', {

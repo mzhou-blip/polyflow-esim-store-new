@@ -174,7 +174,9 @@ async function processWebhook(payload: WebhookPayload) {
       
       const fulfillmentResult = await fulfillShopifyOrder(
         order.shopify_order_id,
-        order.items
+        order.items,
+        order.id,
+        supabase
       )
       
       if (fulfillmentResult.success) {
