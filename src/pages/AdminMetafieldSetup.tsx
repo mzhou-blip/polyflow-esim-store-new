@@ -84,6 +84,10 @@ export default function AdminMetafieldSetup() {
   const [unfulfilledOrders, setUnfulfilledOrders] = useState<any[]>([]);
   const [isLoadingUnfulfilled, setIsLoadingUnfulfilled] = useState(false);
   const [isRepairingOrder, setIsRepairingOrder] = useState<string | null>(null);
+  
+  // Order metafield definitions states
+  const [isCreatingOrderMetafields, setIsCreatingOrderMetafields] = useState(false);
+  const [orderMetafieldsCreated, setOrderMetafieldsCreated] = useState(false);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -559,6 +563,34 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const createOrderMetafieldDefinitions = async () => {
+    setIsCreatingOrderMetafields(true);
+    try {
+      toast.info('Creating order metafield definitions...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-create-order-metafield-definitions');
+
+      if (error) throw error;
+
+      if (data.success) {
+        const { summary } = data;
+        toast.success('Order Metafield Definitions Created!', {
+          description: `Created ${summary.created} new, ${summary.already_exists} already existed`
+        });
+        setOrderMetafieldsCreated(true);
+      } else {
+        throw new Error(data.error || 'Failed to create definitions');
+      }
+    } catch (error) {
+      toast.error('Failed to create order metafield definitions', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsCreatingOrderMetafields(false);
+    }
+  };
+
   const processAllProducts = async () => {
     const productsToProcess = products.filter(p => p.matchedJson);
     
@@ -672,6 +704,30 @@ export default function AdminMetafieldSetup() {
                   <p className="text-sm text-muted-foreground">No definitions found</p>
                 )}
               </div>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-6 mb-6 border-purple-200 bg-purple-50/50">
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold mb-2">📋 Order Metafield Definitions</h2>
+            <p className="text-sm text-muted-foreground mb-3">
+              Create metafield definitions for eSIM order data. This makes order metafields visible in Shopify admin and accessible in email templates.
+            </p>
+            <Button 
+              onClick={createOrderMetafieldDefinitions}
+              disabled={isCreatingOrderMetafields || orderMetafieldsCreated}
+              variant="outline"
+            >
+              {isCreatingOrderMetafields && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {orderMetafieldsCreated ? '✓ Order Metafields Defined' : '📋 Create Order Metafield Definitions'}
+            </Button>
+            {orderMetafieldsCreated && (
+              <p className="text-sm text-green-600 mt-2">
+                ✓ Order metafields (QR code, ICCID, activation code) are now visible in admin
+              </p>
             )}
           </div>
         </div>

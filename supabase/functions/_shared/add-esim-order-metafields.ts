@@ -63,33 +63,9 @@ export async function addESimOrderMetafields(
     if (esimProfiles.length === 1) {
       const profile = esimProfiles[0]
       
-      const instructions = `
-<h3>📱 eSIM Activation Instructions</h3>
-<p><strong>Region:</strong> ${profile.region}</p>
-<p><strong>Data Plan:</strong> ${profile.data_amount} ${profile.data_unit} valid for ${profile.duration_amount} ${profile.duration_unit}${profile.duration_amount > 1 ? 's' : ''}</p>
-
-<h4>iOS:</h4>
-<ol>
-<li>Go to <strong>Settings → Cellular</strong></li>
-<li>Tap <strong>Add eSIM</strong></li>
-<li>Scan the QR code below or use activation code</li>
-<li>Follow on-screen instructions</li>
-</ol>
-
-<h4>Android:</h4>
-<ol>
-<li>Go to <strong>Settings → Network & Internet</strong></li>
-<li>Tap <strong>Mobile Network → Add eSIM</strong></li>
-<li>Scan QR code or enter activation code manually</li>
-</ol>
-
-<p><strong>ICCID:</strong> ${profile.iccid}</p>
-<p><strong>Activation Code:</strong></p>
-<pre style="background: #f5f5f5; padding: 10px; overflow-wrap: break-word; white-space: pre-wrap;">${profile.lpa_string}</pre>
-${profile.smdp_address ? `<p><strong>SM-DP+ Address:</strong> ${profile.smdp_address}</p>` : ''}
-${profile.ios_activation_code ? `<p><strong>iOS Code:</strong> ${profile.ios_activation_code}</p>` : ''}
-      `.trim()
-      
+      // Simplified: Only store unique eSIM data
+      // Product info is read from product metafields in email template
+      // Instructions are built directly into email template
       const metafields = [
         {
           namespace: "custom",
@@ -105,27 +81,9 @@ ${profile.ios_activation_code ? `<p><strong>iOS Code:</strong> ${profile.ios_act
         },
         {
           namespace: "custom",
-          key: "esim_lpa_string",
+          key: "esim_activation_code",
           value: profile.lpa_string,
-          type: "multi_line_text_field"
-        },
-        {
-          namespace: "custom",
-          key: "esim_product_info",
-          value: JSON.stringify({
-            title: profile.product_title,
-            region: profile.region,
-            data: `${profile.data_amount} ${profile.data_unit}`,
-            duration: `${profile.duration_amount} ${profile.duration_unit}${profile.duration_amount > 1 ? 's' : ''}`,
-            status: profile.status
-          }),
-          type: "json"
-        },
-        {
-          namespace: "custom",
-          key: "esim_instructions",
-          value: instructions,
-          type: "multi_line_text_field"
+          type: "single_line_text_field"
         }
       ]
       
@@ -171,16 +129,12 @@ ${profile.ios_activation_code ? `<p><strong>iOS Code:</strong> ${profile.ios_act
       return { success: true }
       
     } else {
-      // Handle multiple eSIMs - store as JSON array
+      // Handle multiple eSIMs - store as simplified JSON array
       const esimData = esimProfiles.map((profile: any) => ({
-        product_title: profile.product_title,
-        region: profile.region,
         iccid: profile.iccid,
         qr_code_url: profile.qr_code_url,
-        lpa_string: profile.lpa_string,
-        data: `${profile.data_amount} ${profile.data_unit}`,
-        duration: `${profile.duration_amount} ${profile.duration_unit}${profile.duration_amount > 1 ? 's' : ''}`,
-        status: profile.status
+        activation_code: profile.lpa_string,
+        product_title: profile.product_title // For matching to line items
       }))
       
       const graphqlOrderId = `gid://shopify/Order/${shopifyOrderId}`
