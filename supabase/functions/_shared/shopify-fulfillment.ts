@@ -60,7 +60,8 @@ export async function fulfillShopifyOrder(
         method: 'POST',
         headers: {
           'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
         },
         body: JSON.stringify(fulfillmentPayload)
       }
@@ -98,9 +99,9 @@ export async function fulfillShopifyOrder(
         return { success: true } // Not an error for us
       }
 
-      // If 422 but NOT "already fulfilled", try Fulfillment Orders API
-      if (response.status === 422) {
-        console.log('⚠️ Classic fulfillment failed (422), trying Fulfillment Orders API...')
+      // If 422 or 406, try Fulfillment Orders API (modern Shopify stores require this)
+      if (response.status === 422 || response.status === 406) {
+        console.log(`⚠️ Classic fulfillment not supported (status ${response.status}), using Fulfillment Orders API...`)
         
         try {
           // Step 1: Get fulfillment orders
@@ -110,7 +111,8 @@ export async function fulfillShopifyOrder(
               method: 'GET',
               headers: {
                 'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
               }
             }
           )
@@ -153,7 +155,8 @@ export async function fulfillShopifyOrder(
               method: 'POST',
               headers: {
                 'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
               },
               body: JSON.stringify(foFulfillmentPayload)
             }
