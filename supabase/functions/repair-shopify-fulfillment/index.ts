@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       // Continue to fulfillment anyway
     }
 
-    console.log('📦 Fulfilling Shopify order...')
+    console.log('📦 Attempting fulfillment with comprehensive FO-first approach...')
     const fulfillResult = await fulfillShopifyOrder(
       order.shopify_order_id,
       order.items
@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
       success: fulfillResult.success,
       fulfillmentId: fulfillResult.fulfillmentId,
       error: fulfillResult.error,
+      errorType: fulfillResult.errorType,
       orderId: order.id,
       shopifyOrderId: order.shopify_order_id
     })
@@ -118,7 +119,32 @@ Deno.serve(async (req) => {
     if (!fulfillResult.success) {
       console.error('❌ Fulfillment failed:', fulfillResult.error)
       
-      // Update order with error
+      // Map error types to appropriate HTTP status codes
+      let statusCode = 500
+      let userMessage = fulfillResult.error || 'Fulfillment failed'
+      
+      switch (fulfillResult.errorType) {
+        case 'digital_items':
+        case 'zero_quantity':
+          statusCode = 422 // Unprocessable Entity - configuration issue
+          break
+        case 'canceled':
+          statusCode = 409 // Conflict - order state prevents fulfillment
+          break
+        case 'already_fulfilled':
+          statusCode = 200 // Actually success
+          break
+        case 'config_error':
+          statusCode = 400 // Bad Request - missing config
+          userMessage = `Configuration error: ${fulfillResult.error}`
+          break
+        case 'api_error':
+        default:
+          statusCode = 502 // Bad Gateway - Shopify API issue
+          break
+      }
+      
+      // Update order with precise error
       await serviceSupabase
         .from('orders')
         .update({
@@ -127,16 +153,28 @@ Deno.serve(async (req) => {
         })
         .eq('id', order.id)
 
+      // If already fulfilled, return success
+      if (fulfillResult.errorType === 'already_fulfilled') {
+        return new Response(
+          JSON.stringify({ 
+            success: true,
+            message: 'Order already fulfilled'
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
       return new Response(
         JSON.stringify({ 
-          error: fulfillResult.error || 'Fulfillment failed',
-          details: 'Check edge function logs for more information'
+          error: userMessage,
+          errorType: fulfillResult.errorType,
+          details: 'Check the error message for specific remediation steps. View backend logs for full diagnostics.'
         }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: statusCode, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    // Update order status
+    // Update order status on success
     await serviceSupabase
       .from('orders')
       .update({
@@ -151,7 +189,8 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({ 
         success: true,
-        message: 'Order fulfillment repaired successfully'
+        message: 'Order fulfillment repaired successfully',
+        fulfillmentId: fulfillResult.fulfillmentId
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )

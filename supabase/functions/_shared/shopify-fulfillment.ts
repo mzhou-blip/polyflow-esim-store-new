@@ -7,14 +7,15 @@ interface FulfillmentResult {
   success: boolean
   fulfillmentId?: string
   error?: string
+  errorType?: 'digital_items' | 'zero_quantity' | 'canceled' | 'already_fulfilled' | 'api_error' | 'config_error'
 }
 
 /**
- * Fulfill a Shopify order using the REST Admin API
+ * Fulfill a Shopify order using modern FO-first approach with diagnostics
  * 
  * @param shopifyOrderId - Shopify's order ID (e.g., "5678901234")
  * @param orderItems - Array of items with line_item_id and quantity
- * @returns Fulfillment result with success status
+ * @returns Fulfillment result with success status and detailed error if failed
  */
 export async function fulfillShopifyOrder(
   shopifyOrderId: string,
@@ -27,204 +28,311 @@ export async function fulfillShopifyOrder(
     console.error('❌ Missing Shopify credentials')
     return { 
       success: false, 
-      error: 'Missing Shopify API credentials' 
+      error: 'Missing Shopify API credentials',
+      errorType: 'config_error'
     }
   }
 
+  const baseHeaders = {
+    'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
+  }
+
   try {
-    // Format line items for Shopify (REST API requires integer IDs)
-    const lineItems: FulfillmentLineItem[] = orderItems.map(item => ({
-      id: parseInt(item.line_item_id, 10),
-      quantity: item.quantity
-    }))
-
-    console.log('📦 Creating Shopify fulfillment:', {
-      order: shopifyOrderId,
-      items: lineItems
-    })
-
-    // Call Shopify REST Admin API
-    const fulfillmentPayload = {
-      fulfillment: {
-        line_items: lineItems,
-        tracking_number: `ROAM-${Date.now()}`, // Unique tracking for digital delivery
-        tracking_company: 'Digital Delivery',
-        tracking_url: null,
-        notify_customer: true // ✅ Send Shopify fulfillment email with eSIM data
-      }
-    }
-
-    const response = await fetch(
+    console.log('🔍 Step 1: Pre-check existing fulfillments for order', shopifyOrderId)
+    
+    // Pre-check: Does this order already have fulfillments?
+    const existingFulfillmentsResponse = await fetch(
       `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/orders/${shopifyOrderId}/fulfillments.json`,
-      {
-        method: 'POST',
-        headers: {
-          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(fulfillmentPayload)
-      }
+      { method: 'GET', headers: baseHeaders }
     )
-
-    // Parse response smartly
-    const responseText = await response.text()
-    const contentType = response.headers.get('content-type') || ''
-    let data: any = null
-
-    // Only parse JSON if we have content and it's JSON
-    if (responseText && contentType.includes('application/json')) {
-      try {
-        data = JSON.parse(responseText)
-      } catch (parseError) {
-        console.error('❌ Failed to parse JSON:', responseText.substring(0, 200))
-        return { 
-          success: false, 
-          error: `Invalid JSON from Shopify: ${responseText.substring(0, 100)}` 
+    
+    if (existingFulfillmentsResponse.ok) {
+      const existingText = await existingFulfillmentsResponse.text()
+      if (existingText) {
+        const existingData = JSON.parse(existingText)
+        if (existingData.fulfillments?.length > 0) {
+          const activeFulfillment = existingData.fulfillments.find(
+            (f: any) => f.status === 'success' || f.status === 'in_transit' || f.status === 'pending'
+          )
+          if (activeFulfillment) {
+            console.log('✅ Order already has an active fulfillment, short-circuiting')
+            return { 
+              success: true, 
+              fulfillmentId: activeFulfillment.id?.toString(),
+              errorType: 'already_fulfilled'
+            }
+          }
         }
       }
     }
 
-    // Check for errors
-    if (!response.ok) {
-      console.error('❌ Shopify fulfillment failed:', {
-        status: response.status,
-        statusText: response.statusText,
-        error: data?.errors || data?.error || responseText
-      })
-
-      // Handle specific error cases
-      if (response.status === 422 && data?.errors?.base?.includes('already been fulfilled')) {
-        console.log('⚠️ Order already fulfilled in Shopify')
-        return { success: true } // Not an error for us
+    console.log('🔍 Step 2: FO-first retrieval (dual probing)')
+    
+    // Try primary FO endpoint
+    let foResponse = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/orders/${shopifyOrderId}/fulfillment_orders.json`,
+      { method: 'GET', headers: baseHeaders }
+    )
+    
+    let foData: any = null
+    if (foResponse.ok) {
+      const foText = await foResponse.text()
+      if (foText) foData = JSON.parse(foText)
+    }
+    
+    // If no FO found, try secondary endpoint
+    if (!foData?.fulfillment_orders?.length) {
+      console.log('⚠️ Primary FO endpoint empty, trying secondary endpoint...')
+      foResponse = await fetch(
+        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/fulfillment_orders.json?order_id=${shopifyOrderId}`,
+        { method: 'GET', headers: baseHeaders }
+      )
+      
+      if (foResponse.ok) {
+        const foText = await foResponse.text()
+        if (foText) foData = JSON.parse(foText)
       }
-
-      // If 422 or 406, try Fulfillment Orders API (modern Shopify stores require this)
-      if (response.status === 422 || response.status === 406) {
-        console.log(`⚠️ Classic fulfillment not supported (status ${response.status}), using Fulfillment Orders API...`)
-        
-        try {
-          // Step 1: Get fulfillment orders
-          const foResponse = await fetch(
-            `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/orders/${shopifyOrderId}/fulfillment_orders.json`,
-            {
-              method: 'GET',
-              headers: {
-                'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              }
-            }
-          )
-          
-          const foText = await foResponse.text()
-          const foData = foText ? JSON.parse(foText) : null
-          
-          if (!foResponse.ok || !foData?.fulfillment_orders?.length) {
-            console.error('❌ No fulfillment orders found')
-            return { 
-              success: false, 
-              error: `Shopify API error (${response.status}): ${JSON.stringify(data?.errors || data?.error || response.statusText)}` 
-            }
-          }
-          
-          // Step 2: Build fulfillment payload with fulfillment orders
-          const fulfillmentOrder = foData.fulfillment_orders[0]
-          const lineItemsByFulfillmentOrder = [{
+    }
+    
+    // If FO found, use modern API
+    if (foData?.fulfillment_orders?.length > 0) {
+      console.log('✅ Found fulfillment orders, using modern FO API')
+      const fulfillmentOrder = foData.fulfillment_orders[0]
+      
+      const foFulfillmentPayload = {
+        fulfillment: {
+          notify_customer: true,
+          tracking_company: 'Digital Delivery',
+          tracking_number: `ROAM-${Date.now()}`,
+          line_items_by_fulfillment_order: [{
             fulfillment_order_id: fulfillmentOrder.id,
             fulfillment_order_line_items: fulfillmentOrder.line_items.map((li: any) => ({
               id: li.id,
               quantity: li.quantity
             }))
           }]
-          
-          const foFulfillmentPayload = {
-            fulfillment: {
-              notify_customer: true,
-              tracking_company: 'Digital Delivery',
-              tracking_number: `ROAM-${Date.now()}`,
-              line_items_by_fulfillment_order: lineItemsByFulfillmentOrder
-            }
-          }
-          
-          // Step 3: Create fulfillment via Fulfillment Orders API
-          console.log('📦 Creating fulfillment via Fulfillment Orders API...')
-          const foFulfillResponse = await fetch(
-            `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/fulfillments.json`,
-            {
-              method: 'POST',
-              headers: {
-                'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              },
-              body: JSON.stringify(foFulfillmentPayload)
-            }
-          )
-          
-          // Apply same response handling
-          const foFulfillText = await foFulfillResponse.text()
-          const foContentType = foFulfillResponse.headers.get('content-type') || ''
-          let foFulfillData: any = null
-          
-          if (foFulfillText && foContentType.includes('application/json')) {
-            foFulfillData = JSON.parse(foFulfillText)
-          }
-          
-          if (!foFulfillResponse.ok) {
-            console.error('❌ Fulfillment Orders API failed:', {
-              status: foFulfillResponse.status,
-              error: foFulfillData?.errors || foFulfillData?.error
-            })
-            return { 
-              success: false, 
-              error: `Fulfillment Orders API error (${foFulfillResponse.status}): ${JSON.stringify(foFulfillData?.errors || foFulfillData?.error || foFulfillResponse.statusText)}` 
-            }
-          }
-          
-          // Success via Fulfillment Orders API
-          if (foFulfillData?.fulfillment?.id) {
-            console.log('✅ Shopify fulfillment created via FO API:', foFulfillData.fulfillment.id)
-            return { success: true, fulfillmentId: foFulfillData.fulfillment.id.toString() }
-          } else if ([201, 202, 204].includes(foFulfillResponse.status)) {
-            console.log(`✅ Shopify fulfillment accepted via FO API (status ${foFulfillResponse.status}, empty body)`)
-            return { success: true }
-          } else {
-            console.warn('⚠️ Unexpected FO API success response:', { status: foFulfillResponse.status })
-            return { success: true }
-          }
-        } catch (foError) {
-          console.error('❌ Fulfillment Orders API exception:', foError)
-          return { 
-            success: false, 
-            error: `Fulfillment Orders API failed: ${foError instanceof Error ? foError.message : 'Unknown error'}` 
-          }
         }
       }
-
-      return { 
-        success: false, 
-        error: `Shopify API error (${response.status}): ${JSON.stringify(data?.errors || data?.error || response.statusText)}` 
+      
+      const foFulfillResponse = await fetch(
+        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/fulfillments.json`,
+        {
+          method: 'POST',
+          headers: baseHeaders,
+          body: JSON.stringify(foFulfillmentPayload)
+        }
+      )
+      
+      const foFulfillText = await foFulfillResponse.text()
+      const foContentType = foFulfillResponse.headers.get('content-type') || ''
+      let foFulfillData: any = null
+      
+      if (foFulfillText && foContentType.includes('application/json')) {
+        foFulfillData = JSON.parse(foFulfillText)
+      }
+      
+      if (!foFulfillResponse.ok) {
+        console.error('❌ FO fulfillment failed:', {
+          status: foFulfillResponse.status,
+          statusText: foFulfillResponse.statusText,
+          contentType: foContentType,
+          body: foFulfillText.substring(0, 200)
+        })
+        return { 
+          success: false, 
+          error: `Fulfillment Orders API error (${foFulfillResponse.status}): ${foFulfillData?.errors || foFulfillResponse.statusText}`,
+          errorType: 'api_error'
+        }
+      }
+      
+      // Success
+      if (foFulfillData?.fulfillment?.id) {
+        console.log('✅ FO fulfillment created:', foFulfillData.fulfillment.id)
+        return { success: true, fulfillmentId: foFulfillData.fulfillment.id.toString() }
+      } else if ([201, 202, 204].includes(foFulfillResponse.status)) {
+        console.log(`✅ FO fulfillment accepted (status ${foFulfillResponse.status})`)
+        return { success: true }
       }
     }
-
-    // Success: Handle both JSON and empty responses
-    if (data?.fulfillment?.id) {
-      console.log('✅ Shopify fulfillment created:', data.fulfillment.id)
-      return { success: true, fulfillmentId: data.fulfillment.id.toString() }
-    } else if ([201, 202, 204].includes(response.status)) {
-      console.log(`✅ Shopify fulfillment accepted (status ${response.status}, empty body)`)
-      return { success: true }
-    } else {
-      console.warn('⚠️ Unexpected success response:', { status: response.status, body: responseText.substring(0, 100) })
-      return { success: true } // Assume success if status is 2xx
+    
+    console.log('⚠️ No fulfillment orders found, running diagnostics...')
+    
+    // Step 3: Run diagnostics on the order
+    const orderResponse = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/orders/${shopifyOrderId}.json`,
+      { method: 'GET', headers: baseHeaders }
+    )
+    
+    if (!orderResponse.ok) {
+      console.error('❌ Failed to fetch order for diagnostics:', orderResponse.status)
+      return {
+        success: false,
+        error: `Cannot retrieve order details (${orderResponse.status}). Check if order ID is correct.`,
+        errorType: 'api_error'
+      }
     }
+    
+    const orderText = await orderResponse.text()
+    const orderData = orderText ? JSON.parse(orderText) : null
+    const order = orderData?.order
+    
+    if (!order) {
+      return {
+        success: false,
+        error: 'Order data not found',
+        errorType: 'api_error'
+      }
+    }
+    
+    console.log('📊 Order diagnostics:', {
+      cancelled_at: order.cancelled_at,
+      closed_at: order.closed_at,
+      fulfillment_status: order.fulfillment_status,
+      line_items_count: order.line_items?.length
+    })
+    
+    // Check if canceled or closed
+    if (order.cancelled_at || order.closed_at) {
+      return {
+        success: false,
+        error: 'This order is canceled or closed and cannot be fulfilled in Shopify.',
+        errorType: 'canceled'
+      }
+    }
+    
+    // Check line items
+    const lineItems = order.line_items || []
+    const totalFulfillableQty = lineItems.reduce((sum: number, item: any) => sum + (item.fulfillable_quantity || 0), 0)
+    const allDigital = lineItems.every((item: any) => item.requires_shipping === false)
+    
+    console.log('📦 Line items analysis:', {
+      total_items: lineItems.length,
+      total_fulfillable_qty: totalFulfillableQty,
+      all_digital: allDigital,
+      requires_shipping: lineItems.map((item: any) => ({ 
+        id: item.id, 
+        requires_shipping: item.requires_shipping,
+        fulfillable_quantity: item.fulfillable_quantity
+      }))
+    })
+    
+    if (totalFulfillableQty === 0) {
+      return {
+        success: false,
+        error: 'No fulfillable quantity remains for this order. All items may already be fulfilled, refunded, or adjusted.',
+        errorType: 'zero_quantity'
+      }
+    }
+    
+    if (allDigital) {
+      return {
+        success: false,
+        error: 'All items in this order are configured as digital (requires_shipping=false). Shopify does not create fulfillment orders for digital products. To enable Shopify fulfillment emails: 1) In Shopify admin, edit each product variant and enable "This is a physical product". 2) Note: This change only affects future orders. For THIS order, the line item properties are locked at purchase time. Consider using an alternative email delivery method for this order.',
+        errorType: 'digital_items'
+      }
+    }
+    
+    console.log('🔄 Step 4: Attempting classic fulfillment with explicit location_id as last resort...')
+    
+    // Step 4: Last resort - classic API with location_id
+    const locationsResponse = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/locations.json`,
+      { method: 'GET', headers: baseHeaders }
+    )
+    
+    if (!locationsResponse.ok) {
+      return {
+        success: false,
+        error: `Cannot retrieve locations (${locationsResponse.status}). Check API permissions.`,
+        errorType: 'api_error'
+      }
+    }
+    
+    const locationsText = await locationsResponse.text()
+    const locationsData = locationsText ? JSON.parse(locationsText) : null
+    const activeLocation = locationsData?.locations?.find((loc: any) => loc.active)
+    
+    if (!activeLocation) {
+      return {
+        success: false,
+        error: 'No active location found in Shopify. Please configure at least one location.',
+        errorType: 'config_error'
+      }
+    }
+    
+    console.log('📍 Using location:', activeLocation.name, activeLocation.id)
+    
+    const lineItemsForClassic: FulfillmentLineItem[] = orderItems.map(item => ({
+      id: parseInt(item.line_item_id, 10),
+      quantity: item.quantity
+    }))
+    
+    const classicPayload = {
+      fulfillment: {
+        location_id: activeLocation.id,
+        line_items: lineItemsForClassic,
+        tracking_number: `ROAM-${Date.now()}`,
+        tracking_company: 'Digital Delivery',
+        notify_customer: true
+      }
+    }
+    
+    const classicResponse = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/2025-07/orders/${shopifyOrderId}/fulfillments.json`,
+      {
+        method: 'POST',
+        headers: baseHeaders,
+        body: JSON.stringify(classicPayload)
+      }
+    )
+    
+    const classicText = await classicResponse.text()
+    const classicContentType = classicResponse.headers.get('content-type') || ''
+    let classicData: any = null
+    
+    if (classicText && classicContentType.includes('application/json')) {
+      try {
+        classicData = JSON.parse(classicText)
+      } catch (e) {
+        console.error('Failed to parse classic response:', classicText.substring(0, 200))
+      }
+    }
+    
+    if (!classicResponse.ok) {
+      console.error('❌ Classic fulfillment with location_id also failed:', {
+        status: classicResponse.status,
+        statusText: classicResponse.statusText,
+        contentType: classicContentType,
+        body: classicText.substring(0, 200)
+      })
+      
+      return {
+        success: false,
+        error: `All fulfillment methods failed. Shopify returned ${classicResponse.status}: ${classicData?.errors || classicResponse.statusText}. The order appears fulfillable but Shopify is rejecting the request. Check Shopify admin for order-specific settings or contact Shopify support.`,
+        errorType: 'api_error'
+      }
+    }
+    
+    // Success with classic
+    if (classicData?.fulfillment?.id) {
+      console.log('✅ Classic fulfillment with location_id succeeded:', classicData.fulfillment.id)
+      return { success: true, fulfillmentId: classicData.fulfillment.id.toString() }
+    } else if ([201, 202, 204].includes(classicResponse.status)) {
+      console.log(`✅ Classic fulfillment accepted (status ${classicResponse.status})`)
+      return { success: true }
+    }
+    
+    console.warn('⚠️ Unexpected success response from classic API')
+    return { success: true }
 
   } catch (error) {
     console.error('❌ Shopify fulfillment exception:', error)
     return { 
       success: false, 
-      error: error instanceof Error ? error.message : 'Unknown error' 
+      error: error instanceof Error ? error.message : 'Unknown error',
+      errorType: 'api_error'
     }
   }
 }
