@@ -107,6 +107,14 @@ Deno.serve(async (req) => {
       order.items
     )
 
+    console.log('📊 Fulfillment result:', {
+      success: fulfillResult.success,
+      fulfillmentId: fulfillResult.fulfillmentId,
+      error: fulfillResult.error,
+      orderId: order.id,
+      shopifyOrderId: order.shopify_order_id
+    })
+
     if (!fulfillResult.success) {
       console.error('❌ Fulfillment failed:', fulfillResult.error)
       
@@ -114,13 +122,16 @@ Deno.serve(async (req) => {
       await serviceSupabase
         .from('orders')
         .update({
-          last_fulfillment_error: fulfillResult.error,
+          last_fulfillment_error: fulfillResult.error || 'Unknown error',
           updated_at: new Date().toISOString()
         })
         .eq('id', order.id)
 
       return new Response(
-        JSON.stringify({ error: `Fulfillment failed: ${fulfillResult.error}` }),
+        JSON.stringify({ 
+          error: fulfillResult.error || 'Fulfillment failed',
+          details: 'Check edge function logs for more information'
+        }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
