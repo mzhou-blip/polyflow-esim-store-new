@@ -203,6 +203,8 @@ export type Database = {
       }
       orders: {
         Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
           completed_at: string | null
           created_at: string | null
           currency: string | null
@@ -220,6 +222,8 @@ export type Database = {
           last_fulfillment_error: string | null
           last_manual_check_at: string | null
           migrated_to_profiles: boolean | null
+          refund_id: string | null
+          refunded_at: string | null
           roam_items_status: Json | null
           roam_order_id: string | null
           roam_status: string | null
@@ -234,6 +238,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
           completed_at?: string | null
           created_at?: string | null
           currency?: string | null
@@ -251,6 +257,8 @@ export type Database = {
           last_fulfillment_error?: string | null
           last_manual_check_at?: string | null
           migrated_to_profiles?: boolean | null
+          refund_id?: string | null
+          refunded_at?: string | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null
@@ -265,6 +273,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
           completed_at?: string | null
           created_at?: string | null
           currency?: string | null
@@ -282,6 +292,8 @@ export type Database = {
           last_fulfillment_error?: string | null
           last_manual_check_at?: string | null
           migrated_to_profiles?: boolean | null
+          refund_id?: string | null
+          refunded_at?: string | null
           roam_items_status?: Json | null
           roam_order_id?: string | null
           roam_status?: string | null
@@ -396,6 +408,7 @@ export type Database = {
         | "completed"
         | "failed"
         | "refunded"
+        | "cancelled"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -530,6 +543,7 @@ export const Constants = {
         "completed",
         "failed",
         "refunded",
+        "cancelled",
       ],
     },
   },

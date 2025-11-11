@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { cancelShopifyOrder } from '../_shared/cancel-shopify-order.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -154,7 +155,56 @@ serve(async (req) => {
     if (!roamData.success) {
       console.error('❌ Roam API error:', roamData)
       
-      // Update order status to failed
+      // Cancel the Shopify order with automatic refund
+      let cancellationResult;
+      if (orderData.shopify_order_id) {
+        console.log('🔴 Cancelling Shopify order due to product unavailability...');
+        cancellationResult = await cancelShopifyOrder(
+          orderData.shopify_order_id,
+          'INVENTORY', // Reason: product out of stock
+          true,        // Notify customer
+          true         // Process refund
+        );
+
+        if (cancellationResult.success) {
+          console.log('✅ Order cancelled and refunded in Shopify');
+          
+          // Determine user-friendly cancel reason
+          const errorMessage = roamData.error?.message || JSON.stringify(roamData);
+          let cancelReason = 'Product temporarily unavailable';
+          if (errorMessage.includes('not found') || errorMessage.includes('inactive')) {
+            cancelReason = 'Product out of stock';
+          }
+
+          // Update order in database as cancelled
+          await supabase
+            .from('orders')
+            .update({
+              status: 'cancelled',
+              cancelled_at: cancellationResult.order?.cancelledAt || new Date().toISOString(),
+              cancel_reason: cancelReason,
+              refund_id: cancellationResult.refund?.id,
+              refunded_at: cancellationResult.refund?.createdAt,
+              last_fulfillment_error: JSON.stringify(roamData),
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', order.id);
+
+          // Return success since we properly handled the failure
+          return new Response(JSON.stringify({ 
+            success: true,
+            orderId: order.id,
+            status: 'cancelled',
+            message: 'Order cancelled due to product unavailability. Customer refunded and notified.'
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        } else {
+          console.error('❌ Failed to cancel order in Shopify:', cancellationResult.error);
+        }
+      }
+      
+      // Fallback: If cancellation failed or no Shopify order ID, mark as failed
       await supabase
         .from('orders')
         .update({

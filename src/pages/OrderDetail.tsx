@@ -34,6 +34,10 @@ interface OrderData {
   estimated_fulfillment_time: string | null;
   last_fulfillment_error: string | null;
   fulfillment_completed_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  refund_id: string | null;
+  refunded_at: string | null;
 }
 
 const OrderDetail = () => {
@@ -245,6 +249,8 @@ const OrderDetail = () => {
         return 'secondary';
       case 'pending':
         return 'outline';
+      case 'cancelled':
+        return 'secondary';
       case 'failed':
       case 'refunded':
         return 'destructive';
@@ -337,6 +343,58 @@ const OrderDetail = () => {
                   </>
                 )}
               </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Cancelled Order Status */}
+        {order.status === 'cancelled' && (
+          <Card className="border-orange-500/50 bg-orange-500/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-orange-600" />
+                Order Cancelled
+              </CardTitle>
+              <CardDescription>
+                This order was cancelled
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Alert className="border-orange-500/50 bg-orange-500/5">
+                <AlertCircle className="h-4 w-4 text-orange-600" />
+                <AlertTitle>Product Unavailable</AlertTitle>
+                <AlertDescription>
+                  The product you ordered is temporarily out of stock. Your order has been cancelled and a full refund has been processed automatically.
+                </AlertDescription>
+              </Alert>
+              
+              {order.cancel_reason && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Cancellation Reason</p>
+                  <p className="text-sm font-medium">{order.cancel_reason}</p>
+                </div>
+              )}
+              
+              {order.cancelled_at && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Cancelled On</p>
+                  <p className="text-sm">{format(new Date(order.cancelled_at), 'PPp')}</p>
+                </div>
+              )}
+              
+              {order.refund_id && (
+                <div className="bg-muted/50 p-3 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Refund Status</p>
+                  <p className="text-sm font-medium text-green-600">✓ Refund Processed</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Your refund will appear in your account within 5-10 business days
+                  </p>
+                </div>
+              )}
+
+              <p className="text-sm text-muted-foreground">
+                You have received an email confirmation about the cancellation and refund. If you have any questions, please contact support at support@esimquest.com.
+              </p>
             </CardContent>
           </Card>
         )}
