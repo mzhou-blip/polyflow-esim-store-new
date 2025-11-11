@@ -9,17 +9,8 @@ const SHOPIFY_API_VERSION = '2025-07';
 
 interface CancellationResult {
   success: boolean;
-  order?: {
-    id: string;
-    cancelledAt: string;
-    cancelReason: string;
-  };
-  refund?: {
-    id: string;
-    createdAt: string;
-    amount: string;
-    currencyCode: string;
-  };
+  jobId?: string;      // Job ID for tracking async cancellation
+  jobDone?: boolean;   // Whether cancellation completed immediately
   error?: string;
 }
 
@@ -27,7 +18,8 @@ export async function cancelShopifyOrder(
   shopifyOrderId: string,
   reason: 'CUSTOMER' | 'INVENTORY' | 'FRAUD' | 'DECLINED' | 'OTHER' = 'INVENTORY',
   notifyCustomer: boolean = true,
-  refund: boolean = true
+  refund: boolean = true,
+  restock: boolean = true
 ): Promise<CancellationResult> {
   try {
     console.log(`🔴 Cancelling Shopify order: ${shopifyOrderId}`);
@@ -39,26 +31,16 @@ export async function cancelShopifyOrder(
       : `gid://shopify/Order/${shopifyOrderId}`;
 
     const mutation = `
-      mutation orderCancel($orderId: ID!, $reason: OrderCancelReason!, $notifyCustomer: Boolean!, $refund: Boolean!) {
-        orderCancel(orderId: $orderId, reason: $reason, notifyCustomer: $notifyCustomer, refund: $refund) {
+      mutation orderCancel($orderId: ID!, $reason: OrderCancelReason!, $notifyCustomer: Boolean!, $refund: Boolean!, $restock: Boolean!) {
+        orderCancel(orderId: $orderId, reason: $reason, notifyCustomer: $notifyCustomer, refund: $refund, restock: $restock) {
           orderCancelUserErrors {
             field
             message
+            code
           }
-          order {
+          job {
             id
-            cancelledAt
-            cancelReason
-            refunds(first: 1) {
-              id
-              createdAt
-              totalRefundedSet {
-                shopMoney {
-                  amount
-                  currencyCode
-                }
-              }
-            }
+            done
           }
         }
       }
@@ -79,6 +61,7 @@ export async function cancelShopifyOrder(
             reason,
             notifyCustomer,
             refund,
+            restock,
           },
         }),
       }
@@ -110,45 +93,30 @@ export async function cancelShopifyOrder(
       console.error('❌ Order cancel errors:', errors);
       return {
         success: false,
-        error: errors.map((e: any) => e.message).join(', '),
+        error: errors.map((e: any) => `${e.message} (${e.code})`).join(', '),
       };
     }
 
-    const order = data.data.orderCancel.order;
-    if (!order) {
-      console.error('❌ No order data returned');
+    const job = data.data.orderCancel.job;
+    if (!job) {
+      console.error('❌ No job data returned');
       return {
         success: false,
-        error: 'Order cancellation failed - no order data returned',
+        error: 'Order cancellation failed - no job data returned',
       };
     }
 
-    console.log('✅ Order cancelled successfully:', order.id);
-    console.log('   Cancelled at:', order.cancelledAt);
-    console.log('   Reason:', order.cancelReason);
-
-    // Extract refund information if available
-    let refundInfo;
-    if (order.refunds && order.refunds.length > 0) {
-      const latestRefund = order.refunds[0];
-      refundInfo = {
-        id: latestRefund.id,
-        createdAt: latestRefund.createdAt,
-        amount: latestRefund.totalRefundedSet.shopMoney.amount,
-        currencyCode: latestRefund.totalRefundedSet.shopMoney.currencyCode,
-      };
-      console.log('✅ Refund processed:', refundInfo.id);
-      console.log('   Amount:', refundInfo.amount, refundInfo.currencyCode);
-    }
+    console.log('✅ Order cancellation job created:', job.id);
+    console.log('   Job completed immediately:', job.done);
+    console.log('   Reason:', reason);
+    console.log('   Notify customer:', notifyCustomer);
+    console.log('   Refund:', refund);
+    console.log('   Restock:', restock);
 
     return {
       success: true,
-      order: {
-        id: order.id,
-        cancelledAt: order.cancelledAt,
-        cancelReason: order.cancelReason,
-      },
-      refund: refundInfo,
+      jobId: job.id,
+      jobDone: job.done,
     };
   } catch (error) {
     console.error('❌ Exception cancelling order:', error);

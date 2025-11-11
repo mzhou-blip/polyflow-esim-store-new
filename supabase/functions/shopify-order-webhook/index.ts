@@ -167,24 +167,25 @@ serve(async (req) => {
         );
 
         if (cancellationResult.success) {
-          console.log('✅ Order cancelled and refunded in Shopify');
+          console.log('✅ Order cancelled and refunded in Shopify (async job:', cancellationResult.jobId, ')');
           
           // Determine user-friendly cancel reason
           const errorMessage = roamData.error?.message || JSON.stringify(roamData);
-          let cancelReason = 'Product temporarily unavailable';
+          let cancelReason = 'Product out of stock';
           if (errorMessage.includes('not found') || errorMessage.includes('inactive')) {
             cancelReason = 'Product out of stock';
+          } else if (errorMessage.includes('temporarily unavailable')) {
+            cancelReason = 'Product temporarily unavailable';
           }
 
           // Update order in database as cancelled
+          // Note: Refund details are processed asynchronously by Shopify
           await supabase
             .from('orders')
             .update({
               status: 'cancelled',
-              cancelled_at: cancellationResult.order?.cancelledAt || new Date().toISOString(),
+              cancelled_at: new Date().toISOString(),
               cancel_reason: cancelReason,
-              refund_id: cancellationResult.refund?.id,
-              refunded_at: cancellationResult.refund?.createdAt,
               last_fulfillment_error: JSON.stringify(roamData),
               updated_at: new Date().toISOString()
             })
