@@ -31,16 +31,41 @@ const App = () => {
     loadCart();
   }, [loadCart]);
 
-  // Clear cart after successful checkout
+  // Clear cart after successful checkout - with multiple detection methods
   useEffect(() => {
-    const hasPendingCheckout = localStorage.getItem('pendingCheckout') === 'true';
-    if (hasPendingCheckout) {
-      console.log('🛒 Detected return from Shopify checkout, clearing cart...');
-      const { clearCart } = useCartStore.getState();
-      clearCart();
-      localStorage.removeItem('pendingCheckout');
-      console.log('✅ Cart cleared after checkout');
-    }
+    const checkPendingCheckout = () => {
+      const hasPendingCheckout = localStorage.getItem('pendingCheckout') === 'true';
+      if (hasPendingCheckout) {
+        console.log('🛒 Detected return from Shopify checkout, clearing cart...');
+        const { clearCart } = useCartStore.getState();
+        clearCart();
+        localStorage.removeItem('pendingCheckout');
+        console.log('✅ Cart cleared after checkout');
+      }
+    };
+    
+    // Check on mount
+    checkPendingCheckout();
+    
+    // Check when tab becomes visible (user returns from checkout in another tab)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkPendingCheckout();
+      }
+    };
+    
+    // Check when window gains focus
+    const handleFocus = () => {
+      checkPendingCheckout();
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   return (

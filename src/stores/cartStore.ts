@@ -66,7 +66,7 @@ export const useCartStore = create<CartStore>()(
       isLoading: false,
       userId: null,
 
-      // Load cart from Shopify
+      // Load cart from Shopify with validation
       loadCart: async () => {
         const { cartId } = get();
         if (!cartId) {
@@ -81,13 +81,20 @@ export const useCartStore = create<CartStore>()(
           const data = await storefrontApiRequest(CART_QUERY, { cartId });
           
           if (!data?.data?.cart) {
-            // Cart expired or doesn't exist
-            console.log('⚠️ Cart not found, clearing local state');
-            set({ cartId: null, items: [], checkoutUrl: null });
+            // Cart expired or doesn't exist - clean up
+            console.log('⚠️ Cart not found or expired, clearing local state');
+            await get().clearCart();
             return;
           }
 
           const cart = data.data.cart;
+          
+          // Validate cart has checkout URL (not completed)
+          if (!cart.checkoutUrl) {
+            console.log('⚠️ Cart has no checkout URL (might be completed), clearing');
+            await get().clearCart();
+            return;
+          }
           
           // Transform Shopify cart lines to our CartItem format
           const items: CartItem[] = cart.lines.edges.map((edge: any) => ({
@@ -123,7 +130,8 @@ export const useCartStore = create<CartStore>()(
           console.log('✅ Cart loaded from Shopify', { itemCount: items.length });
         } catch (error) {
           console.error('❌ Error loading cart:', error);
-          // Don't clear cart on error, might be temporary network issue
+          // On error, clear cart to prevent stuck state
+          await get().clearCart();
         } finally {
           set({ isLoading: false });
         }
@@ -349,18 +357,26 @@ export const useCartStore = create<CartStore>()(
               console.error('⚠️ Error updating buyer identity:', cartData.data.cartBuyerIdentityUpdate.userErrors);
             }
 
-            // Save cartId to database
+            // Save cartId to database with better error handling
             const { supabase } = await import('@/integrations/supabase/client');
-            await supabase
+            const { error } = await supabase
               .from('shopify_carts')
               .upsert({ 
                 user_id: userId, 
                 shopify_cart_id: cartId 
+              }, {
+                onConflict: 'user_id'
               });
 
-            console.log('✅ Cart synced with user');
+            if (error) {
+              console.error('⚠️ Error saving cart to database:', error);
+              // Don't throw - cart still works from localStorage
+            } else {
+              console.log('✅ Cart synced with user');
+            }
           } catch (error) {
             console.error('❌ Error syncing cart:', error);
+            // Don't throw - cart still works from localStorage
           }
         }
 
