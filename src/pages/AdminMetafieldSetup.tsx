@@ -40,10 +40,12 @@ interface ProductUpdate {
   id: string;
   title: string;
   sku: string;
-  status: 'pending' | 'processing' | 'success' | 'error' | 'created';
+  status: 'pending' | 'processing' | 'success' | 'error' | 'created' | 'updated' | 'unchanged';
   error?: string;
   matchedJson?: JsonProduct;
-  isNewProduct?: boolean; // Flag for newly created products
+  isNewProduct?: boolean;
+  hasChanges?: boolean;
+  needsImageUpload?: boolean;
 }
 
 interface DiagnosticResult {
@@ -89,7 +91,15 @@ export default function AdminMetafieldSetup() {
     phase: 0, 
     phaseName: '', 
     current: 0, 
-    total: 0 
+    total: 0,
+    itemsPerSecond: 0,
+    estimatedTimeRemaining: 0
+  });
+  const [syncAnalysis, setSyncAnalysis] = useState({
+    toCreate: 0,
+    toUpdate: 0,
+    unchanged: 0,
+    toImageUpload: 0
   });
   
   // Unfulfilled orders states
@@ -611,30 +621,250 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const fullSync = async () => {
-    setIsSyncing(true);
-    setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5 });
+  // Helper: Compare metafields for changes
+  const hasMetafieldChanges = (
+    existingMetafields: Array<{key: string, value: string}>,
+    expectedMetafields: Array<{key: string, value: string}>
+  ): boolean => {
+    if (existingMetafields.length !== expectedMetafields.length) return true;
     
-    try {
-      // Phase 1: Load Roam Products
-      console.log('Phase 1: Loading products from Roam API...');
-      await loadRoamProducts();
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for state update
+    const existingMap = new Map(existingMetafields.map(m => [m.key, m.value]));
+    
+    for (const expected of expectedMetafields) {
+      const existingValue = existingMap.get(expected.key);
+      if (existingValue !== expected.value) return true;
+    }
+    
+    return false;
+  };
+
+  // Helper: Check if price changed
+  const hasPriceChange = (currentPrice: string, newRetailPrice: number): boolean => {
+    const current = parseFloat(currentPrice);
+    const expected = newRetailPrice / 100;
+    return Math.abs(current - expected) > 0.01;
+  };
+
+  // Helper: Check if images need upload
+  const needsImageUpload = (hasImages: boolean): boolean => {
+    return !hasImages;
+  };
+
+  // Batch create products in parallel
+  const batchCreateProducts = async (productsToCreate: JsonProduct[]) => {
+    const BATCH_SIZE = 10;
+    const results: ProductUpdate[] = [];
+    const startTime = Date.now();
+    
+    for (let i = 0; i < productsToCreate.length; i += BATCH_SIZE) {
+      const batch = productsToCreate.slice(i, i + BATCH_SIZE);
       
-      if (jsonData.length === 0) {
-        throw new Error('No products loaded from Roam API');
+      const batchProducts = batch.map(jp => ({
+        title: jp.name,
+        sku: jp.code,
+        price: (jp.retailPrice / 100).toFixed(2),
+        metafields: generateMetafieldsFromJson(jp),
+        tags: generateTagsFromJson(jp)
+      }));
+      
+      try {
+        const { data, error } = await supabase.functions.invoke('shopify-batch-create-products', {
+          body: { products: batchProducts }
+        });
+        
+        if (error) throw error;
+        
+        data.results.forEach((result: any, idx: number) => {
+          const jsonProduct = batch[idx];
+          if (result.success) {
+            results.push({
+              id: result.productId,
+              title: jsonProduct.name,
+              sku: jsonProduct.code,
+              status: 'created',
+              matchedJson: jsonProduct,
+              isNewProduct: true,
+              needsImageUpload: true
+            });
+          } else {
+            results.push({
+              id: `error-${i + idx}`,
+              title: jsonProduct.name,
+              sku: jsonProduct.code,
+              status: 'error',
+              error: result.error || 'Creation failed',
+              matchedJson: jsonProduct
+            });
+          }
+        });
+      } catch (error) {
+        console.error('Batch create failed:', error);
+        batch.forEach((jp, idx) => {
+          results.push({
+            id: `error-${i + idx}`,
+            title: jp.name,
+            sku: jp.code,
+            status: 'error',
+            error: error instanceof Error ? error.message : 'Batch failed',
+            matchedJson: jp
+          });
+        });
       }
       
-      setSyncProgress({ phase: 2, phaseName: 'Matching Products', current: 0, total: 5 });
+      const elapsed = (Date.now() - startTime) / 1000;
+      const rate = (i + batch.length) / elapsed;
+      const remaining = productsToCreate.length - (i + batch.length);
+      const eta = remaining / rate;
       
-      // Phase 2: Load Shopify Products & Match
-      console.log('Phase 2: Fetching Shopify products...');
+      setSyncProgress({ 
+        phase: 3, 
+        phaseName: 'Creating Products (Batch)', 
+        current: i + batch.length, 
+        total: productsToCreate.length,
+        itemsPerSecond: rate,
+        estimatedTimeRemaining: eta
+      });
+      
+      if (i + BATCH_SIZE < productsToCreate.length) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+    
+    return results;
+  };
+
+  // Batch update metafields in parallel
+  const batchUpdateMetafields = async (productsToUpdate: ProductUpdate[]) => {
+    const BATCH_SIZE = 5;
+    const startTime = Date.now();
+    let successCount = 0;
+    
+    for (let i = 0; i < productsToUpdate.length; i += BATCH_SIZE) {
+      const batch = productsToUpdate.slice(i, i + BATCH_SIZE);
+      
+      const batchPromises = batch.map(async (product, batchIdx) => {
+        try {
+          await updateProductMetafields(product);
+          productsToUpdate[i + batchIdx].status = 'updated';
+          successCount++;
+          return true;
+        } catch (error) {
+          console.error(`Failed to update ${product.title}:`, error);
+          productsToUpdate[i + batchIdx].status = 'error';
+          productsToUpdate[i + batchIdx].error = error instanceof Error ? error.message : 'Update failed';
+          return false;
+        }
+      });
+      
+      await Promise.allSettled(batchPromises);
+      
+      const elapsed = (Date.now() - startTime) / 1000;
+      const rate = (i + batch.length) / elapsed;
+      const remaining = productsToUpdate.length - (i + batch.length);
+      const eta = remaining / rate;
+      
+      setSyncProgress({ 
+        phase: 4, 
+        phaseName: 'Updating Products (Batch)', 
+        current: i + batch.length, 
+        total: productsToUpdate.length,
+        itemsPerSecond: rate,
+        estimatedTimeRemaining: eta
+      });
+      
+      if (i + BATCH_SIZE < productsToUpdate.length) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+    
+    return successCount;
+  };
+
+  // Batch upload images in parallel
+  const batchUploadImages = async (productsToUpload: ProductUpdate[]) => {
+    const BATCH_SIZE = 10;
+    const startTime = Date.now();
+    let successCount = 0;
+    
+    for (let i = 0; i < productsToUpload.length; i += BATCH_SIZE) {
+      const batch = productsToUpload.slice(i, i + BATCH_SIZE);
+      
+      const batchPromises = batch.map(async (product) => {
+        try {
+          const imageUrl = generateProductImageUrl(product.matchedJson!);
+          const { data, error } = await supabase.functions.invoke('shopify-upload-product-image', {
+            body: {
+              productId: product.id,
+              imageUrl,
+              altText: product.title
+            }
+          });
+          
+          if (error) throw error;
+          if (!data.success) throw new Error(data.error);
+          
+          successCount++;
+          return true;
+        } catch (error) {
+          console.error(`Failed to upload image for ${product.title}:`, error);
+          return false;
+        }
+      });
+      
+      await Promise.allSettled(batchPromises);
+      
+      const elapsed = (Date.now() - startTime) / 1000;
+      const rate = (i + batch.length) / elapsed;
+      const remaining = productsToUpload.length - (i + batch.length);
+      const eta = remaining / rate;
+      
+      setSyncProgress({ 
+        phase: 5, 
+        phaseName: 'Uploading Images (Batch)', 
+        current: i + batch.length, 
+        total: productsToUpload.length,
+        itemsPerSecond: rate,
+        estimatedTimeRemaining: eta
+      });
+      
+      if (i + BATCH_SIZE < productsToUpload.length) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+    
+    return successCount;
+  };
+
+  const fullSync = async () => {
+    setIsSyncing(true);
+    const syncStartTime = Date.now();
+    setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+    
+    try {
+      // Phase 1: Load ALL Roam Products
+      console.log('🚀 Phase 1: Loading ALL products from Roam API...');
+      const { data: roamData, error: roamError } = await supabase.functions.invoke('roam-list-products');
+      
+      if (roamError) throw roamError;
+      if (!roamData.success) throw new Error(roamData.error || 'Failed to load Roam products');
+      
+      const allRoamProducts: JsonProduct[] = roamData.data.products;
+      console.log(`✅ Loaded ${allRoamProducts.length} products from Roam API`);
+      setJsonData(allRoamProducts);
+      
+      // Phase 2: Load ALL Shopify Products with metadata
+      setSyncProgress({ phase: 2, phaseName: 'Loading Shopify Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      console.log('🚀 Phase 2: Loading ALL Shopify products with metadata...');
+      
       const { data: shopifyData, error: shopifyError } = await supabase.functions.invoke('shopify-list-products', {
         body: { limit: 250 }
       });
       
       if (shopifyError) throw shopifyError;
       
+      console.log(`✅ Loaded ${shopifyData.total} products from Shopify`);
+      
+      // Build map of existing products with full metadata
       const existingProducts = new Map<string, any>();
       shopifyData.products.forEach((p: any) => {
         const sku = p.node.variants?.edges?.[0]?.node?.sku || '';
@@ -642,177 +872,124 @@ export default function AdminMetafieldSetup() {
           existingProducts.set(sku, {
             id: p.node.id.replace('gid://shopify/Product/', ''),
             title: p.node.title,
-            sku
+            sku,
+            price: p.node.variants?.edges?.[0]?.node?.price || '0',
+            metafields: p.node.metafields?.edges?.map((m: any) => ({
+              key: m.node.key,
+              value: m.node.value
+            })) || [],
+            hasImages: p.node.images?.edges?.length > 0
           });
         }
       });
       
-      // Identify missing products
-      const missingProducts = jsonData.filter(jp => !existingProducts.has(jp.code));
-      const existingMatched = jsonData.filter(jp => existingProducts.has(jp.code));
+      // Phase 2.5: Analyze what actions are needed
+      console.log('📊 Analyzing changes...');
+      const toCreate: JsonProduct[] = [];
+      const toUpdate: ProductUpdate[] = [];
+      const unchanged: ProductUpdate[] = [];
+      const toImageUpload: ProductUpdate[] = [];
       
-      console.log(`📊 Found ${existingMatched.length} existing, ${missingProducts.length} missing products`);
+      allRoamProducts.forEach(roamProduct => {
+        const existing = existingProducts.get(roamProduct.code);
+        
+        if (!existing) {
+          // Product doesn't exist - needs creation
+          toCreate.push(roamProduct);
+        } else {
+          // Product exists - check if needs update
+          const expectedMetafields = generateMetafieldsFromJson(roamProduct).map(m => ({
+            key: m.key,
+            value: m.value
+          }));
+          
+          const metafieldsChanged = hasMetafieldChanges(existing.metafields, expectedMetafields);
+          const priceChanged = hasPriceChange(existing.price, roamProduct.retailPrice);
+          const needsImages = needsImageUpload(existing.hasImages);
+          
+          const productUpdate: ProductUpdate = {
+            id: existing.id,
+            title: existing.title,
+            sku: roamProduct.code,
+            status: 'pending',
+            matchedJson: roamProduct,
+            hasChanges: metafieldsChanged || priceChanged,
+            needsImageUpload: needsImages
+          };
+          
+          if (metafieldsChanged || priceChanged) {
+            toUpdate.push(productUpdate);
+          } else {
+            unchanged.push(productUpdate);
+          }
+          
+          if (needsImages) {
+            toImageUpload.push(productUpdate);
+          }
+        }
+      });
+      
+      setSyncAnalysis({
+        toCreate: toCreate.length,
+        toUpdate: toUpdate.length,
+        unchanged: unchanged.length,
+        toImageUpload: toImageUpload.length
+      });
+      
+      console.log(`📊 Analysis Complete:`);
+      console.log(`   • To Create: ${toCreate.length}`);
+      console.log(`   • To Update: ${toUpdate.length}`);
+      console.log(`   • Unchanged: ${unchanged.length}`);
+      console.log(`   • Need Images: ${toImageUpload.length}`);
       
       const allProductsForUpdate: ProductUpdate[] = [];
       
-      // Phase 3: Create Missing Products
-      if (missingProducts.length > 0) {
-        setSyncProgress({ phase: 3, phaseName: 'Creating Missing Products', current: 0, total: missingProducts.length });
-        console.log(`Phase 3: Creating ${missingProducts.length} missing products...`);
-        
-        for (let i = 0; i < missingProducts.length; i++) {
-          const jsonProduct = missingProducts[i];
-          
-          try {
-            const metafields = generateMetafieldsFromJson(jsonProduct);
-            const tags = generateTagsFromJson(jsonProduct);
-            const price = (jsonProduct.retailPrice / 100).toFixed(2);
-            
-            console.log(`Creating product: ${jsonProduct.name} (${jsonProduct.code}) - $${price}`);
-            
-            const { data, error } = await supabase.functions.invoke('shopify-create-product', {
-              body: {
-                title: jsonProduct.name,
-                sku: jsonProduct.code,
-                price,
-                metafields,
-                tags
-              }
-            });
-            
-            if (error) throw error;
-            if (!data.success) throw new Error(data.error);
-            
-            allProductsForUpdate.push({
-              id: data.data.productId,
-              title: jsonProduct.name,
-              sku: jsonProduct.code,
-              status: 'created',
-              matchedJson: jsonProduct,
-              isNewProduct: true
-            });
-            
-            console.log(`✅ Created: ${jsonProduct.name}`);
-            
-          } catch (error) {
-            console.error(`❌ Failed to create ${jsonProduct.name}:`, error);
-            allProductsForUpdate.push({
-              id: `error-${i}`,
-              title: jsonProduct.name,
-              sku: jsonProduct.code,
-              status: 'error',
-              error: error instanceof Error ? error.message : 'Creation failed',
-              matchedJson: jsonProduct
-            });
-          }
-          
-          setSyncProgress({ 
-            phase: 3, 
-            phaseName: 'Creating Missing Products', 
-            current: i + 1, 
-            total: missingProducts.length 
-          });
-          
-          // Rate limiting
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
+      // Phase 3: Batch Create Missing Products
+      if (toCreate.length > 0) {
+        console.log(`🚀 Phase 3: Creating ${toCreate.length} products in parallel batches...`);
+        const createdProducts = await batchCreateProducts(toCreate);
+        allProductsForUpdate.push(...createdProducts);
       } else {
-        console.log('Phase 3: No missing products to create');
+        console.log('✓ Phase 3: No products to create');
       }
       
-      // Add existing products to update list
-      existingMatched.forEach(jp => {
-        const existing = existingProducts.get(jp.code);
-        allProductsForUpdate.push({
-          ...existing,
-          status: 'pending' as const,
-          matchedJson: jp
-        });
-      });
+      // Phase 4: Batch Update Changed Products
+      if (toUpdate.length > 0) {
+        console.log(`🚀 Phase 4: Updating ${toUpdate.length} products in parallel batches...`);
+        const updateCount = await batchUpdateMetafields(toUpdate);
+        allProductsForUpdate.push(...toUpdate);
+        console.log(`✅ Updated ${updateCount} products`);
+      } else {
+        console.log('✓ Phase 4: No products to update');
+      }
+      
+      // Add unchanged products
+      allProductsForUpdate.push(...unchanged.map(p => ({ ...p, status: 'unchanged' as const })));
       
       setProducts(allProductsForUpdate);
       
-      // Phase 4: Update All Products (Metafields)
-      setSyncProgress({ phase: 4, phaseName: 'Updating Metafields', current: 0, total: allProductsForUpdate.length });
-      console.log(`Phase 4: Updating metafields for ${allProductsForUpdate.length} products...`);
+      // Phase 5: Batch Upload Images (only for products needing images)
+      const productsNeedingImages = allProductsForUpdate.filter(p => 
+        p.status !== 'error' && p.needsImageUpload && p.matchedJson
+      );
       
-      for (let i = 0; i < allProductsForUpdate.length; i++) {
-        const product = allProductsForUpdate[i];
-        
-        if (product.status === 'error') continue; // Skip products that failed creation
-        
-        try {
-          await updateProductMetafields(product);
-          allProductsForUpdate[i].status = 'success';
-          console.log(`✅ Updated metafields: ${product.title}`);
-        } catch (error) {
-          console.error(`❌ Failed to update ${product.title}:`, error);
-          allProductsForUpdate[i].status = 'error';
-          allProductsForUpdate[i].error = error instanceof Error ? error.message : 'Update failed';
-        }
-        
-        setSyncProgress({ 
-          phase: 4, 
-          phaseName: 'Updating Metafields', 
-          current: i + 1, 
-          total: allProductsForUpdate.length 
-        });
-        
-        // Rate limiting
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-      
-      setProducts([...allProductsForUpdate]);
-      
-      // Phase 5: Upload Images
-      const productsWithSuccess = allProductsForUpdate.filter(p => p.status === 'success' && p.matchedJson);
-      
-      if (productsWithSuccess.length > 0) {
-        setSyncProgress({ phase: 5, phaseName: 'Uploading Images', current: 0, total: productsWithSuccess.length });
-        console.log(`Phase 5: Uploading images for ${productsWithSuccess.length} products...`);
-        
-        for (let i = 0; i < productsWithSuccess.length; i++) {
-          const product = productsWithSuccess[i];
-          const imageUrl = generateProductImageUrl(product.matchedJson!);
-          
-          try {
-            const { data, error } = await supabase.functions.invoke('shopify-upload-product-image', {
-              body: {
-                productId: product.id,
-                imageUrl,
-                altText: product.title
-              }
-            });
-            
-            if (error) throw error;
-            if (!data.success) throw new Error(data.error);
-            
-            console.log(`✅ Uploaded image: ${product.title}`);
-          } catch (error) {
-            console.error(`❌ Failed to upload image for ${product.title}:`, error);
-          }
-          
-          setSyncProgress({ 
-            phase: 5, 
-            phaseName: 'Uploading Images', 
-            current: i + 1, 
-            total: productsWithSuccess.length 
-          });
-          
-          // Rate limiting
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
+      if (productsNeedingImages.length > 0) {
+        console.log(`🚀 Phase 5: Uploading ${productsNeedingImages.length} images in parallel batches...`);
+        const uploadCount = await batchUploadImages(productsNeedingImages);
+        console.log(`✅ Uploaded ${uploadCount} images`);
       } else {
-        console.log('Phase 5: No products to upload images for');
+        console.log('✓ Phase 5: No images to upload');
       }
       
       // Complete!
-      const createdCount = allProductsForUpdate.filter(p => p.isNewProduct && p.status === 'success').length;
-      const updatedCount = allProductsForUpdate.filter(p => !p.isNewProduct && p.status === 'success').length;
+      const syncTime = ((Date.now() - syncStartTime) / 1000).toFixed(1);
+      const createdCount = allProductsForUpdate.filter(p => p.status === 'created').length;
+      const updatedCount = allProductsForUpdate.filter(p => p.status === 'updated').length;
+      const unchangedCount = allProductsForUpdate.filter(p => p.status === 'unchanged').length;
       const errorCount = allProductsForUpdate.filter(p => p.status === 'error').length;
       
-      toast.success('Full Sync Complete!', {
-        description: `✓ ${createdCount} created, ${updatedCount} updated, ${errorCount} errors`
+      toast.success(`Full Sync Complete in ${syncTime}s! 🎉`, {
+        description: `✅ Created: ${createdCount} | Updated: ${updatedCount} | Unchanged: ${unchangedCount} | Errors: ${errorCount}`
       });
       
     } catch (error) {
@@ -822,7 +999,7 @@ export default function AdminMetafieldSetup() {
       console.error('Sync error:', error);
     } finally {
       setIsSyncing(false);
-      setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0 });
+      setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
     }
   };
 
@@ -1038,13 +1215,25 @@ export default function AdminMetafieldSetup() {
         </div>
       </Card>
       
-      <Card className="p-6 mb-6 border-primary/20 bg-primary/5">
+      <Card className="p-6 border-green-200 bg-green-50/50">
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Roam → Shopify)</h2>
+          <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Optimized for 1000+ Products)</h2>
           <p className="text-sm text-muted-foreground">
-            Complete synchronization: Fetches all products from Roam API, creates missing products on Shopify, 
-            updates metafields for all products, and uploads product images. Uses retail pricing from Roam.
+            Complete synchronization with smart change detection: Only updates what changed, skips unchanged products, 
+            and processes in parallel batches. Uses retail pricing from Roam.
           </p>
+          
+          {syncAnalysis.toCreate > 0 || syncAnalysis.toUpdate > 0 || syncAnalysis.unchanged > 0 ? (
+            <div className="p-3 bg-blue-50 rounded-lg text-sm space-y-1">
+              <div className="font-medium mb-1">Pre-Sync Analysis:</div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div>• Will Create: <span className="font-semibold">{syncAnalysis.toCreate}</span> products</div>
+                <div>• Will Update: <span className="font-semibold">{syncAnalysis.toUpdate}</span> products</div>
+                <div>• Unchanged: <span className="font-semibold">{syncAnalysis.unchanged}</span> (will skip)</div>
+                <div>• Need Images: <span className="font-semibold">{syncAnalysis.toImageUpload}</span> products</div>
+              </div>
+            </div>
+          ) : null}
           
           <div className="flex flex-wrap gap-4">
             <Button onClick={loadRoamProducts} disabled={isSyncing} variant="outline">
@@ -1066,11 +1255,11 @@ export default function AdminMetafieldSetup() {
               {isSyncing ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Syncing...
+                  Phase {syncProgress.phase}/5: {syncProgress.phaseName}...
                 </>
               ) : (
                 <>
-                  🔄 Full Sync (Create + Update + Images)
+                  🔄 Full Sync (Batch Optimized)
                 </>
               )}
             </Button>
@@ -1086,12 +1275,12 @@ export default function AdminMetafieldSetup() {
                   </span>
                 )}
               </div>
-              <Progress value={(syncProgress.phase / 5) * 100} />
-              {syncProgress.total > 0 && (
-                <Progress 
-                  value={(syncProgress.current / syncProgress.total) * 100} 
-                  className="h-1"
-                />
+              <Progress value={(syncProgress.current / syncProgress.total) * 100} />
+              {syncProgress.itemsPerSecond > 0 && (
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{syncProgress.itemsPerSecond.toFixed(1)} items/s</span>
+                  <span>ETA: {Math.ceil(syncProgress.estimatedTimeRemaining)}s</span>
+                </div>
               )}
             </div>
           )}
@@ -1099,10 +1288,11 @@ export default function AdminMetafieldSetup() {
           {products.length > 0 && !isSyncing && (
             <div className="mt-4 p-3 bg-background rounded-lg border text-sm">
               <div className="font-medium mb-2">Last Sync Results:</div>
-              <div className="space-y-1 text-muted-foreground">
-                <div>• Total products: {products.length}</div>
-                <div>• Created: {products.filter(p => p.isNewProduct).length}</div>
-                <div>• Updated: {products.filter(p => !p.isNewProduct && p.status === 'success').length}</div>
+              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                <div>• Total: {products.length}</div>
+                <div>• Created: {products.filter(p => p.status === 'created').length}</div>
+                <div>• Updated: {products.filter(p => p.status === 'updated').length}</div>
+                <div>• Unchanged: {products.filter(p => p.status === 'unchanged').length}</div>
                 <div>• Errors: {products.filter(p => p.status === 'error').length}</div>
               </div>
             </div>
@@ -1244,6 +1434,24 @@ export default function AdminMetafieldSetup() {
                 )}
                 {product.status === 'success' && (
                   <CheckCircle2 className="w-5 h-5 text-green-500" />
+                )}
+                {product.status === 'created' && (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 text-blue-500" />
+                    <span className="text-sm text-blue-600">Created</span>
+                  </>
+                )}
+                {product.status === 'updated' && (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 text-green-500" />
+                    <span className="text-sm text-green-600">Updated</span>
+                  </>
+                )}
+                {product.status === 'unchanged' && (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 text-gray-400" />
+                    <span className="text-sm text-muted-foreground">Unchanged</span>
+                  </>
                 )}
                 {product.status === 'error' && (
                   <XCircle className="w-5 h-5 text-red-500" />

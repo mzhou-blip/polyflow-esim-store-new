@@ -1,0 +1,173 @@
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+const SHOPIFY_API_VERSION = '2025-07';
+const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN');
+const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN');
+
+interface ProductToCreate {
+  title: string;
+  sku: string;
+  price: string;
+  metafields: Array<{
+    namespace: string;
+    key: string;
+    value: string;
+    type: string;
+  }>;
+  tags: string[];
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const { products }: { products: ProductToCreate[] } = await req.json();
+
+    if (!products || !Array.isArray(products) || products.length === 0) {
+      return new Response(
+        JSON.stringify({ error: 'Products array is required' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`Batch creating ${products.length} products...`);
+
+    if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
+      return new Response(
+        JSON.stringify({ error: 'Shopify configuration missing' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const BATCH_SIZE = 10;
+    const results: any[] = [];
+    
+    // Process in batches
+    for (let i = 0; i < products.length; i += BATCH_SIZE) {
+      const batch = products.slice(i, i + BATCH_SIZE);
+      console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batch.length} products`);
+      
+      const batchPromises = batch.map(async (product) => {
+        try {
+          const mutation = `
+            mutation CreateProductWithMetafields($input: ProductInput!) {
+              productCreate(input: $input) {
+                product {
+                  id
+                  title
+                  handle
+                }
+                userErrors {
+                  field
+                  message
+                }
+              }
+            }
+          `;
+
+          const metafields = product.metafields.map(m => ({
+            namespace: m.namespace,
+            key: m.key,
+            value: m.value,
+            type: m.type
+          }));
+
+          const variables = {
+            input: {
+              title: product.title,
+              variants: [{
+                sku: product.sku,
+                price: product.price
+              }],
+              tags: product.tags,
+              metafields
+            }
+          };
+
+          const response = await fetch(
+            `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+              },
+              body: JSON.stringify({ query: mutation, variables })
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          if (data.errors) {
+            throw new Error(JSON.stringify(data.errors));
+          }
+
+          if (data.data.productCreate.userErrors.length > 0) {
+            throw new Error(JSON.stringify(data.data.productCreate.userErrors));
+          }
+
+          return {
+            success: true,
+            productId: data.data.productCreate.product.id.replace('gid://shopify/Product/', ''),
+            title: product.title,
+            sku: product.sku
+          };
+        } catch (error) {
+          console.error(`Failed to create ${product.title}:`, error);
+          return {
+            success: false,
+            title: product.title,
+            sku: product.sku,
+            error: error instanceof Error ? error.message : 'Unknown error'
+          };
+        }
+      });
+
+      const batchResults = await Promise.allSettled(batchPromises);
+      results.push(...batchResults.map(r => r.status === 'fulfilled' ? r.value : { success: false, error: 'Promise rejected' }));
+
+      // Rate limiting between batches
+      if (i + BATCH_SIZE < products.length) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+
+    const successCount = results.filter(r => r.success).length;
+    const failCount = results.filter(r => !r.success).length;
+
+    console.log(`✅ Batch create complete: ${successCount} success, ${failCount} failed`);
+
+    return new Response(JSON.stringify({ 
+      success: true,
+      results,
+      summary: {
+        total: products.length,
+        success: successCount,
+        failed: failCount
+      }
+    }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+
+  } catch (error) {
+    console.error('Batch create error:', error);
+    return new Response(JSON.stringify({ 
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error'
+    }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+  }
+});

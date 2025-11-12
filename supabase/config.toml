@@ -18,6 +18,9 @@ verify_jwt = true
 [functions.shopify-create-product]
 verify_jwt = false
 
+[functions.shopify-batch-create-products]
+verify_jwt = false
+
 [functions.shopify-diagnose-metafields]
 verify_jwt = false
 
