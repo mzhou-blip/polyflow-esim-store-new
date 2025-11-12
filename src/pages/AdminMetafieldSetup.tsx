@@ -13,6 +13,7 @@ interface JsonProduct {
   code: string;
   name: string;
   price: number;
+  retailPrice: number; // Retail price from Roam API (in cents)
   currency: string;
   dataBytes: number;
   duration: {
@@ -20,9 +21,10 @@ interface JsonProduct {
     unit: string;
   };
   region: string;
-  speed: null;
-  networkType: null;
-  activationMethod: null;
+  coverage_areas: string[]; // Array of region codes
+  speed: string | null;
+  networkType: string | null;
+  activationMethod: string | null;
   locationNetworkList: Array<{
     locationCode: string;
     locationLogo: string;
@@ -38,9 +40,10 @@ interface ProductUpdate {
   id: string;
   title: string;
   sku: string;
-  status: 'pending' | 'processing' | 'success' | 'error';
+  status: 'pending' | 'processing' | 'success' | 'error' | 'created';
   error?: string;
   matchedJson?: JsonProduct;
+  isNewProduct?: boolean; // Flag for newly created products
 }
 
 interface DiagnosticResult {
@@ -80,6 +83,15 @@ export default function AdminMetafieldSetup() {
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [imageProgress, setImageProgress] = useState(0);
   
+  // Full sync states
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState({ 
+    phase: 0, 
+    phaseName: '', 
+    current: 0, 
+    total: 0 
+  });
+  
   // Unfulfilled orders states
   const [unfulfilledOrders, setUnfulfilledOrders] = useState<any[]>([]);
   const [isLoadingUnfulfilled, setIsLoadingUnfulfilled] = useState(false);
@@ -115,16 +127,24 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const loadJsonData = async () => {
+  const loadRoamProducts = async () => {
     try {
-      toast.info('Loading JSON file...');
-      const response = await fetch('/Omnisolu_travel_plans_2025-10-30.json');
-      if (!response.ok) throw new Error('Failed to fetch JSON file');
-      const data = await response.json();
-      setJsonData(data);
-      toast.success(`Loaded ${data.length} products from JSON`);
+      toast.info('Loading products from Roam API...');
+      
+      const { data, error } = await supabase.functions.invoke('roam-list-products');
+      
+      if (error) throw error;
+      
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to load products from Roam API');
+      }
+      
+      setJsonData(data.data.products);
+      toast.success(`Loaded ${data.data.total} products from Roam API`);
     } catch (error) {
-      toast.error('Failed to load JSON file');
+      toast.error('Failed to load products from Roam API', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
       console.error(error);
     }
   };
@@ -591,48 +611,219 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const processAllProducts = async () => {
-    const productsToProcess = products.filter(p => p.matchedJson);
+  const fullSync = async () => {
+    setIsSyncing(true);
+    setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5 });
     
-    if (productsToProcess.length === 0) {
-      toast.error('No products matched with JSON data');
-      return;
-    }
-
-    setIsProcessing(true);
-    setProgress(0);
-
-    for (let i = 0; i < productsToProcess.length; i++) {
-      const product = productsToProcess[i];
+    try {
+      // Phase 1: Load Roam Products
+      console.log('Phase 1: Loading products from Roam API...');
+      await loadRoamProducts();
+      await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for state update
       
-      setProducts(prev => prev.map(p => 
-        p.id === product.id ? { ...p, status: 'processing' } : p
-      ));
-
-      try {
-        await updateProductMetafields(product);
-        
-        setProducts(prev => prev.map(p => 
-          p.id === product.id ? { ...p, status: 'success' } : p
-        ));
-      } catch (error) {
-        setProducts(prev => prev.map(p => 
-          p.id === product.id ? { 
-            ...p, 
-            status: 'error',
-            error: error instanceof Error ? error.message : 'Unknown error'
-          } : p
-        ));
+      if (jsonData.length === 0) {
+        throw new Error('No products loaded from Roam API');
       }
-
-      setProgress(((i + 1) / productsToProcess.length) * 100);
       
-      // Rate limit: wait 500ms between updates
-      await new Promise(resolve => setTimeout(resolve, 500));
+      setSyncProgress({ phase: 2, phaseName: 'Matching Products', current: 0, total: 5 });
+      
+      // Phase 2: Load Shopify Products & Match
+      console.log('Phase 2: Fetching Shopify products...');
+      const { data: shopifyData, error: shopifyError } = await supabase.functions.invoke('shopify-list-products', {
+        body: { limit: 250 }
+      });
+      
+      if (shopifyError) throw shopifyError;
+      
+      const existingProducts = new Map<string, any>();
+      shopifyData.products.forEach((p: any) => {
+        const sku = p.node.variants?.edges?.[0]?.node?.sku || '';
+        if (sku) {
+          existingProducts.set(sku, {
+            id: p.node.id.replace('gid://shopify/Product/', ''),
+            title: p.node.title,
+            sku
+          });
+        }
+      });
+      
+      // Identify missing products
+      const missingProducts = jsonData.filter(jp => !existingProducts.has(jp.code));
+      const existingMatched = jsonData.filter(jp => existingProducts.has(jp.code));
+      
+      console.log(`📊 Found ${existingMatched.length} existing, ${missingProducts.length} missing products`);
+      
+      const allProductsForUpdate: ProductUpdate[] = [];
+      
+      // Phase 3: Create Missing Products
+      if (missingProducts.length > 0) {
+        setSyncProgress({ phase: 3, phaseName: 'Creating Missing Products', current: 0, total: missingProducts.length });
+        console.log(`Phase 3: Creating ${missingProducts.length} missing products...`);
+        
+        for (let i = 0; i < missingProducts.length; i++) {
+          const jsonProduct = missingProducts[i];
+          
+          try {
+            const metafields = generateMetafieldsFromJson(jsonProduct);
+            const tags = generateTagsFromJson(jsonProduct);
+            const price = (jsonProduct.retailPrice / 100).toFixed(2);
+            
+            console.log(`Creating product: ${jsonProduct.name} (${jsonProduct.code}) - $${price}`);
+            
+            const { data, error } = await supabase.functions.invoke('shopify-create-product', {
+              body: {
+                title: jsonProduct.name,
+                sku: jsonProduct.code,
+                price,
+                metafields,
+                tags
+              }
+            });
+            
+            if (error) throw error;
+            if (!data.success) throw new Error(data.error);
+            
+            allProductsForUpdate.push({
+              id: data.data.productId,
+              title: jsonProduct.name,
+              sku: jsonProduct.code,
+              status: 'created',
+              matchedJson: jsonProduct,
+              isNewProduct: true
+            });
+            
+            console.log(`✅ Created: ${jsonProduct.name}`);
+            
+          } catch (error) {
+            console.error(`❌ Failed to create ${jsonProduct.name}:`, error);
+            allProductsForUpdate.push({
+              id: `error-${i}`,
+              title: jsonProduct.name,
+              sku: jsonProduct.code,
+              status: 'error',
+              error: error instanceof Error ? error.message : 'Creation failed',
+              matchedJson: jsonProduct
+            });
+          }
+          
+          setSyncProgress({ 
+            phase: 3, 
+            phaseName: 'Creating Missing Products', 
+            current: i + 1, 
+            total: missingProducts.length 
+          });
+          
+          // Rate limiting
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      } else {
+        console.log('Phase 3: No missing products to create');
+      }
+      
+      // Add existing products to update list
+      existingMatched.forEach(jp => {
+        const existing = existingProducts.get(jp.code);
+        allProductsForUpdate.push({
+          ...existing,
+          status: 'pending' as const,
+          matchedJson: jp
+        });
+      });
+      
+      setProducts(allProductsForUpdate);
+      
+      // Phase 4: Update All Products (Metafields)
+      setSyncProgress({ phase: 4, phaseName: 'Updating Metafields', current: 0, total: allProductsForUpdate.length });
+      console.log(`Phase 4: Updating metafields for ${allProductsForUpdate.length} products...`);
+      
+      for (let i = 0; i < allProductsForUpdate.length; i++) {
+        const product = allProductsForUpdate[i];
+        
+        if (product.status === 'error') continue; // Skip products that failed creation
+        
+        try {
+          await updateProductMetafields(product);
+          allProductsForUpdate[i].status = 'success';
+          console.log(`✅ Updated metafields: ${product.title}`);
+        } catch (error) {
+          console.error(`❌ Failed to update ${product.title}:`, error);
+          allProductsForUpdate[i].status = 'error';
+          allProductsForUpdate[i].error = error instanceof Error ? error.message : 'Update failed';
+        }
+        
+        setSyncProgress({ 
+          phase: 4, 
+          phaseName: 'Updating Metafields', 
+          current: i + 1, 
+          total: allProductsForUpdate.length 
+        });
+        
+        // Rate limiting
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      
+      setProducts([...allProductsForUpdate]);
+      
+      // Phase 5: Upload Images
+      const productsWithSuccess = allProductsForUpdate.filter(p => p.status === 'success' && p.matchedJson);
+      
+      if (productsWithSuccess.length > 0) {
+        setSyncProgress({ phase: 5, phaseName: 'Uploading Images', current: 0, total: productsWithSuccess.length });
+        console.log(`Phase 5: Uploading images for ${productsWithSuccess.length} products...`);
+        
+        for (let i = 0; i < productsWithSuccess.length; i++) {
+          const product = productsWithSuccess[i];
+          const imageUrl = generateProductImageUrl(product.matchedJson!);
+          
+          try {
+            const { data, error } = await supabase.functions.invoke('shopify-upload-product-image', {
+              body: {
+                productId: product.id,
+                imageUrl,
+                altText: product.title
+              }
+            });
+            
+            if (error) throw error;
+            if (!data.success) throw new Error(data.error);
+            
+            console.log(`✅ Uploaded image: ${product.title}`);
+          } catch (error) {
+            console.error(`❌ Failed to upload image for ${product.title}:`, error);
+          }
+          
+          setSyncProgress({ 
+            phase: 5, 
+            phaseName: 'Uploading Images', 
+            current: i + 1, 
+            total: productsWithSuccess.length 
+          });
+          
+          // Rate limiting
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      } else {
+        console.log('Phase 5: No products to upload images for');
+      }
+      
+      // Complete!
+      const createdCount = allProductsForUpdate.filter(p => p.isNewProduct && p.status === 'success').length;
+      const updatedCount = allProductsForUpdate.filter(p => !p.isNewProduct && p.status === 'success').length;
+      const errorCount = allProductsForUpdate.filter(p => p.status === 'error').length;
+      
+      toast.success('Full Sync Complete!', {
+        description: `✓ ${createdCount} created, ${updatedCount} updated, ${errorCount} errors`
+      });
+      
+    } catch (error) {
+      toast.error('Sync failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error('Sync error:', error);
+    } finally {
+      setIsSyncing(false);
+      setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0 });
     }
-
-    setIsProcessing(false);
-    toast.success(`Metafield setup complete! Updated ${productsToProcess.length} products.`);
   };
 
   return (
@@ -847,90 +1038,76 @@ export default function AdminMetafieldSetup() {
         </div>
       </Card>
       
-      <Card className="p-6 mb-6">
+      <Card className="p-6 mb-6 border-primary/20 bg-primary/5">
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold mb-2">Steps 1-3: Update Product Metafields</h2>
+          <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Roam → Shopify)</h2>
           <p className="text-sm text-muted-foreground">
-            This utility syncs product data from JSON file to Shopify metafields. It creates 8 metafields per product including product code, region, data size, duration, and network coverage.
+            Complete synchronization: Fetches all products from Roam API, creates missing products on Shopify, 
+            updates metafields for all products, and uploads product images. Uses retail pricing from Roam.
           </p>
           
           <div className="flex flex-wrap gap-4">
-            <Button onClick={loadJsonData} disabled={isProcessing} variant="outline">
-              <FileJson className="w-4 h-4 mr-2" />
-              Load JSON File
+            <Button onClick={loadRoamProducts} disabled={isSyncing} variant="outline">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Load Products from Roam
               {jsonData.length > 0 && (
                 <span className="ml-2 text-xs bg-green-500/10 text-green-600 px-2 py-0.5 rounded">
                   {jsonData.length} loaded
                 </span>
               )}
             </Button>
-
-            <Button onClick={fetchProducts} disabled={isProcessing || jsonData.length === 0}>
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Load Shopify Products
-              {products.length > 0 && (
-                <span className="ml-2 text-xs bg-blue-500/10 text-blue-600 px-2 py-0.5 rounded">
-                  {products.filter(p => p.matchedJson).length}/{products.length} matched
-                </span>
-              )}
-            </Button>
             
             <Button 
-              onClick={processAllProducts} 
-              disabled={products.length === 0 || isProcessing || products.filter(p => p.matchedJson).length === 0}
+              onClick={fullSync} 
+              disabled={isSyncing}
               variant="default"
+              className="bg-primary"
             >
-              {isProcessing ? (
+              {isSyncing ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Processing...
+                  Syncing...
                 </>
               ) : (
-                'Update All Metafields'
+                <>
+                  🔄 Full Sync (Create + Update + Images)
+                </>
               )}
             </Button>
           </div>
           
-          {isProcessing && (
-            <div className="space-y-2">
-              <Progress value={progress} />
-              <p className="text-sm text-muted-foreground">
-                {Math.round(progress)}% complete
-              </p>
+          {isSyncing && syncProgress.phase > 0 && (
+            <div className="space-y-2 mt-4 p-4 bg-background rounded-lg border">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">Phase {syncProgress.phase}/5: {syncProgress.phaseName}</span>
+                {syncProgress.total > 0 && (
+                  <span className="text-muted-foreground">
+                    {syncProgress.current}/{syncProgress.total}
+                  </span>
+                )}
+              </div>
+              <Progress value={(syncProgress.phase / 5) * 100} />
+              {syncProgress.total > 0 && (
+                <Progress 
+                  value={(syncProgress.current / syncProgress.total) * 100} 
+                  className="h-1"
+                />
+              )}
+            </div>
+          )}
+
+          {products.length > 0 && !isSyncing && (
+            <div className="mt-4 p-3 bg-background rounded-lg border text-sm">
+              <div className="font-medium mb-2">Last Sync Results:</div>
+              <div className="space-y-1 text-muted-foreground">
+                <div>• Total products: {products.length}</div>
+                <div>• Created: {products.filter(p => p.isNewProduct).length}</div>
+                <div>• Updated: {products.filter(p => !p.isNewProduct && p.status === 'success').length}</div>
+                <div>• Errors: {products.filter(p => p.status === 'error').length}</div>
+              </div>
             </div>
           )}
         </div>
-      </Card>
-
-      {/* Step 1.5: Upload Product Images */}
-      <Card className="p-6 mb-6">
-        <div className="flex items-center gap-2 mb-2">
-          <h2 className="text-lg font-semibold">Step 1.5: Upload Product Images</h2>
-          {isUploadingImages && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
-        </div>
-        
-        <p className="text-sm text-muted-foreground mb-4">
-          Upload appropriate images for all products. Single-country products get their country flag, 
-          global products get a UN flag, regional products get representative flags.
-        </p>
-        
-        <Button 
-          onClick={uploadProductImages}
-          disabled={isUploadingImages || products.length === 0 || products.filter(p => p.matchedJson && p.status === 'success').length === 0}
-          variant="secondary"
-        >
-          {isUploadingImages && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-          📸 Upload Product Images
-        </Button>
-        
-        {isUploadingImages && (
-          <div className="mt-4">
-            <Progress value={imageProgress} className="h-2" />
-            <p className="text-xs text-muted-foreground mt-2 text-center">
-              {Math.round(imageProgress)}% complete
-            </p>
-          </div>
-        )}
       </Card>
 
       {/* Shopify Fulfillment Management */}
@@ -1025,10 +1202,14 @@ export default function AdminMetafieldSetup() {
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   <h3 className="font-medium">{product.title}</h3>
-                  {product.matchedJson ? (
-                    <span className="text-xs bg-green-500/10 text-green-600 px-2 py-0.5 rounded">✓ Matched</span>
-                  ) : (
-                    <span className="text-xs bg-red-500/10 text-red-600 px-2 py-0.5 rounded">✗ Not in JSON</span>
+                  {product.isNewProduct && (
+                    <span className="text-xs bg-blue-500/10 text-blue-600 px-2 py-0.5 rounded">🆕 Created</span>
+                  )}
+                  {product.matchedJson && !product.isNewProduct && (
+                    <span className="text-xs bg-green-500/10 text-green-600 px-2 py-0.5 rounded">✓ Updated</span>
+                  )}
+                  {!product.matchedJson && (
+                    <span className="text-xs bg-red-500/10 text-red-600 px-2 py-0.5 rounded">✗ No Match</span>
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground">SKU: {product.sku}</p>

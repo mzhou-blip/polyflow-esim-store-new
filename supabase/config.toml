@@ -9,8 +9,14 @@ verify_jwt = false
 [functions.roam-get-order]
 verify_jwt = true
 
+[functions.roam-list-products]
+verify_jwt = false
+
 [functions.roam-manual-fulfillment]
 verify_jwt = true
+
+[functions.shopify-create-product]
+verify_jwt = false
 
 [functions.shopify-diagnose-metafields]
 verify_jwt = false

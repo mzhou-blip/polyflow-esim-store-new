@@ -135,3 +135,14 @@ export async function createOrder(payload: { idempotencyKey: string, products: a
     body: payload
   })
 }
+
+/**
+ * List all products with pagination
+ */
+export async function listProducts(page: number = 1, perPage: number = 50) {
+  return roamApiRequest({
+    endpoint: '/v1/products/list',
+    method: 'POST',
+    body: { page, perPage }
+  })
+}
