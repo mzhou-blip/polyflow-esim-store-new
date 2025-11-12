@@ -22,6 +22,157 @@ interface ProductToCreate {
   tags: string[];
 }
 
+const CREATE_PRODUCT_MUTATION = `
+  mutation CreateProduct($input: ProductInput!) {
+    productCreate(input: $input) {
+      product {
+        id
+        title
+        handle
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const CREATE_VARIANTS_MUTATION = `
+  mutation ProductVariantsBulkCreate($productId: ID!, $strategy: ProductVariantsBulkCreateStrategy, $variants: [ProductVariantsBulkInput!]!) {
+    productVariantsBulkCreate(
+      productId: $productId,
+      strategy: $strategy,
+      variants: $variants
+    ) {
+      product { id }
+      productVariants { 
+        id 
+        title 
+        price 
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
+  const metafields = product.metafields.map(m => ({
+    namespace: m.namespace,
+    key: m.key,
+    value: m.value,
+    type: m.type
+  }));
+  
+  const variables = {
+    input: {
+      title: product.title,
+      vendor: 'Roam eSIM',
+      productType: 'eSIM',
+      status: 'ACTIVE',
+      tags: product.tags,
+      metafields
+    }
+  };
+  
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ 
+        query: CREATE_PRODUCT_MUTATION, 
+        variables 
+      })
+    }
+  );
+  
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    console.error('GraphQL errors:', JSON.stringify(data.errors, null, 2));
+    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+  }
+  
+  if (data.data.productCreate.userErrors.length > 0) {
+    console.error('User errors:', JSON.stringify(data.data.productCreate.userErrors, null, 2));
+    return {
+      success: false,
+      error: data.data.productCreate.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
+      step: 'product_creation'
+    };
+  }
+  
+  return {
+    success: true,
+    productId: data.data.productCreate.product.id
+  };
+}
+
+async function createVariant(productId: string, sku: string, price: string, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
+  const variables = {
+    productId,
+    strategy: 'REMOVE_STANDALONE_VARIANT',
+    variants: [{
+      price,
+      inventoryItem: {
+        sku,
+        tracked: false
+      },
+      inventoryPolicy: 'CONTINUE',
+      taxable: false,
+      requiresShipping: false
+    }]
+  };
+  
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ 
+        query: CREATE_VARIANTS_MUTATION, 
+        variables 
+      })
+    }
+  );
+  
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    console.error('GraphQL errors:', JSON.stringify(data.errors, null, 2));
+    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+  }
+  
+  if (data.data.productVariantsBulkCreate.userErrors.length > 0) {
+    console.error('User errors:', JSON.stringify(data.data.productVariantsBulkCreate.userErrors, null, 2));
+    return {
+      success: false,
+      error: data.data.productVariantsBulkCreate.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
+      step: 'variant_creation'
+    };
+  }
+  
+  return { success: true };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -56,73 +207,37 @@ serve(async (req) => {
       
       const batchPromises = batch.map(async (product) => {
         try {
-          const mutation = `
-            mutation CreateProductWithMetafields($input: ProductInput!) {
-              productCreate(input: $input) {
-                product {
-                  id
-                  title
-                  handle
-                }
-                userErrors {
-                  field
-                  message
-                }
-              }
-            }
-          `;
-
-          const metafields = product.metafields.map(m => ({
-            namespace: m.namespace,
-            key: m.key,
-            value: m.value,
-            type: m.type
-          }));
-
-          const variables = {
-            input: {
+          // STEP 1: Create product (no variants)
+          const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
+          if (!productData.success) {
+            return {
+              ...productData,
               title: product.title,
-              vendor: 'Roam eSIM',
-              productType: 'eSIM',
-              tags: product.tags,
-              variants: [{
-                sku: product.sku,
-                price: product.price,
-                inventoryPolicy: 'CONTINUE'
-              }],
-              metafields
-            }
-          };
-
-          const response = await fetch(
-            `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
-              },
-              body: JSON.stringify({ query: mutation, variables })
-            }
+              sku: product.sku
+            };
+          }
+          
+          // STEP 2: Create variant with SKU/price
+          const variantData = await createVariant(
+            productData.productId,
+            product.sku,
+            product.price,
+            SHOPIFY_STORE_DOMAIN!,
+            SHOPIFY_ADMIN_TOKEN!,
+            SHOPIFY_API_VERSION
           );
-
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
+          
+          if (!variantData.success) {
+            return {
+              ...variantData,
+              title: product.title,
+              sku: product.sku
+            };
           }
-
-          const data = await response.json();
-
-          if (data.errors) {
-            throw new Error(JSON.stringify(data.errors));
-          }
-
-          if (data.data.productCreate.userErrors.length > 0) {
-            throw new Error(JSON.stringify(data.data.productCreate.userErrors));
-          }
-
+          
           return {
             success: true,
-            productId: data.data.productCreate.product.id.replace('gid://shopify/Product/', ''),
+            productId: productData.productId.replace('gid://shopify/Product/', ''),
             title: product.title,
             sku: product.sku
           };
