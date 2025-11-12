@@ -82,11 +82,14 @@ serve(async (req) => {
           const variables = {
             input: {
               title: product.title,
+              vendor: 'Roam eSIM',
+              productType: 'eSIM',
+              tags: product.tags,
               variants: [{
                 sku: product.sku,
-                price: product.price
+                price: product.price,
+                inventoryPolicy: 'CONTINUE'
               }],
-              tags: product.tags,
               metafields
             }
           };
