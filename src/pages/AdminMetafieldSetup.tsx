@@ -118,11 +118,6 @@ export default function AdminMetafieldSetup() {
   // Order metafield definitions states
   const [isCreatingOrderMetafields, setIsCreatingOrderMetafields] = useState(false);
   const [orderMetafieldsCreated, setOrderMetafieldsCreated] = useState(false);
-  
-  // Bulk operations states
-  const [bulkOperationId, setBulkOperationId] = useState<string | null>(null);
-  const [bulkProgress, setBulkProgress] = useState(0);
-  const [bulkStatus, setBulkStatus] = useState<'idle' | 'uploading' | 'processing' | 'completed' | 'failed'>('idle');
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -711,32 +706,17 @@ export default function AdminMetafieldSetup() {
           }
         });
       } catch (error) {
-        console.error('❌ Batch create failed:', error);
-        const errorMessage = error instanceof Error ? error.message : 'Batch failed';
-        
-        toast.error('Sync Failed - Stopped', {
-          description: (
-            <div>
-              <p className="font-semibold">Error: {errorMessage}</p>
-              <p className="text-sm mt-1">Sync stopped at batch {Math.floor(i / BATCH_SIZE) + 1}. Check edge function logs for details.</p>
-            </div>
-          ),
-          duration: 15000
-        });
-        
+        console.error('Batch create failed:', error);
         batch.forEach((jp, idx) => {
           results.push({
             id: `error-${i + idx}`,
             title: jp.name,
             sku: jp.code,
             status: 'error',
-            error: errorMessage,
+            error: error instanceof Error ? error.message : 'Batch failed',
             matchedJson: jp
           });
         });
-        
-        // STOP THE SYNC - throw error to break the loop
-        throw new Error(`Sync stopped at batch ${Math.floor(i / BATCH_SIZE) + 1}: ${errorMessage}`);
       }
       
       const elapsed = (Date.now() - startTime) / 1000;
@@ -754,162 +734,11 @@ export default function AdminMetafieldSetup() {
       });
       
       if (i + BATCH_SIZE < productsToCreate.length) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 300));
       }
     }
     
     return results;
-  };
-
-  // Bulk import products using Shopify Bulk Operations API
-  const bulkImportProducts = async (productsToCreate: JsonProduct[]) => {
-    console.log(`🚀 Starting bulk import for ${productsToCreate.length} products...`);
-    
-    setBulkStatus('uploading');
-    setBulkProgress(0);
-    
-    try {
-      // Prepare products in the format expected by the edge function
-      const productsForBulk = productsToCreate.map(jp => ({
-        title: jp.name,
-        sku: jp.code,
-        price: (jp.retailPrice / 100).toFixed(2),
-        metafields: generateMetafieldsFromJson(jp),
-        tags: generateTagsFromJson(jp)
-      }));
-      
-      // Call bulk import edge function
-      const { data, error } = await supabase.functions.invoke('shopify-bulk-import-products', {
-        body: { products: productsForBulk }
-      });
-      
-      if (error) throw error;
-      
-      if (!data.success) {
-        throw new Error(data.error || 'Bulk import failed');
-      }
-      
-      const { operationId } = data;
-      setBulkOperationId(operationId);
-      setBulkStatus('processing');
-      
-      toast.success('Bulk import started', {
-        description: `Processing ${productsToCreate.length} products. This will take ~5-7 minutes.`
-      });
-      
-      console.log(`✅ Bulk operation started: ${operationId}`);
-      
-      // Start polling for status
-      return await pollBulkStatus(operationId, productsToCreate);
-      
-    } catch (error) {
-      console.error('❌❌❌ CRITICAL ERROR ❌❌❌');
-      console.error('Function:', 'bulkImportProducts');
-      console.error('Error:', error);
-      
-      setBulkStatus('failed');
-      
-      toast.error('Bulk import failed - Sync stopped', {
-        description: (
-          <div>
-            <p className="font-semibold">Error: {error instanceof Error ? error.message : 'Unknown error'}</p>
-            <p className="text-sm mt-1">Check edge function logs for details</p>
-          </div>
-        ),
-        duration: 15000
-      });
-      
-      console.log('🔍 To view detailed logs:');
-      console.log('1. Open Backend panel');
-      console.log('2. Check logs for: shopify-bulk-import-products');
-      
-      throw error; // Re-throw to stop the sync
-    }
-  };
-
-  // Poll bulk operation status
-  const pollBulkStatus = async (operationId: string, productsToCreate: JsonProduct[]): Promise<ProductUpdate[]> => {
-    return new Promise((resolve, reject) => {
-      const pollInterval = setInterval(async () => {
-        try {
-          const { data, error } = await supabase.functions.invoke('shopify-check-bulk-status', {
-            body: { operationId }
-          });
-          
-          if (error) throw error;
-          
-          if (!data.success) {
-            throw new Error(data.error || 'Status check failed');
-          }
-          
-          const { status, progress, objectCount, errorCode } = data;
-          
-          setBulkProgress(progress);
-          
-          console.log(`📊 Bulk operation progress: ${progress}% (${status})`);
-          
-          setSyncProgress({ 
-            phase: 3, 
-            phaseName: 'Creating Products (Bulk API)', 
-            current: Math.floor((progress / 100) * productsToCreate.length), 
-            total: productsToCreate.length,
-            itemsPerSecond: 0,
-            estimatedTimeRemaining: 0
-          });
-          
-          if (status === 'COMPLETED') {
-            clearInterval(pollInterval);
-            setBulkStatus('completed');
-            setBulkProgress(100);
-            
-            console.log(`✅ Bulk import completed! Created ${objectCount} products`);
-            
-            toast.success('Bulk import completed!', {
-              description: `Successfully created ${objectCount} products.`
-            });
-            
-            // Return results for all created products
-            const results: ProductUpdate[] = productsToCreate.map((jp, idx) => ({
-              id: `bulk-${idx}`, // Temporary ID, will be updated after we fetch from Shopify
-              title: jp.name,
-              sku: jp.code,
-              status: 'created',
-              matchedJson: jp,
-              isNewProduct: true,
-              needsImageUpload: true
-            }));
-            
-            resolve(results);
-            
-          } else if (status === 'FAILED' || status === 'CANCELED') {
-            clearInterval(pollInterval);
-            setBulkStatus('failed');
-            
-            const errorMsg = `Bulk operation ${status.toLowerCase()}: ${errorCode || 'Unknown error'}`;
-            console.error(`❌ ${errorMsg}`);
-            
-            toast.error('Bulk import failed - Sync stopped', {
-              description: errorMsg,
-              duration: 15000
-            });
-            
-            reject(new Error(errorMsg));
-          }
-          
-        } catch (error) {
-          console.error('❌ Status poll failed:', error);
-          clearInterval(pollInterval);
-          setBulkStatus('failed');
-          
-          toast.error('Status check failed - Sync stopped', {
-            description: error instanceof Error ? error.message : 'Unknown error',
-            duration: 15000
-          });
-          
-          reject(error);
-        }
-      }, 2000); // Poll every 2 seconds
-    });
   };
 
   // Batch update metafields in parallel
@@ -1252,20 +1081,8 @@ export default function AdminMetafieldSetup() {
       
       // Phase 3: Batch Create Missing Products
       if (toCreate.length > 0) {
-        console.log(`🚀 Phase 3: Creating ${toCreate.length} products...`);
-        
-        let createdProducts: ProductUpdate[];
-        
-        if (testMode) {
-          // Test mode: Use old batch method for detailed logs
-          console.log('🧪 TEST MODE: Using sequential batch creation');
-          createdProducts = await batchCreateProducts(toCreate);
-        } else {
-          // Full sync: Use Bulk Operations API for speed
-          console.log('🚀 FULL SYNC: Using Shopify Bulk Operations API');
-          createdProducts = await bulkImportProducts(toCreate);
-        }
-        
+        console.log(`🚀 Phase 3: Creating ${toCreate.length} products in parallel batches...`);
+        const createdProducts = await batchCreateProducts(toCreate);
         allProductsForUpdate.push(...createdProducts);
       } else {
         console.log('✓ Phase 3: No products to create');
@@ -1519,27 +1336,12 @@ export default function AdminMetafieldSetup() {
       });
       
     } catch (error) {
-      console.error('❌❌❌ SYNC FAILED ❌❌❌');
-      console.error('Error:', error);
-      
-      toast.error('Sync Failed', {
-        description: (
-          <div>
-            <p className="font-semibold">Error: {error instanceof Error ? error.message : 'Unknown error'}</p>
-            <p className="text-sm mt-1">The sync has been stopped. Check console for details.</p>
-          </div>
-        ),
-        duration: 15000
+      toast.error('Sync failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
       });
-      
-      console.log('🔍 To view detailed logs:');
-      console.log('1. Check the edge function logs in the Backend panel');
-      console.log('2. Look for errors in the most recent function calls');
+      console.error('Sync error:', error);
     } finally {
       setIsSyncing(false);
-      setBulkStatus('idle');
-      setBulkOperationId(null);
-      setBulkProgress(0);
       setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
     }
   };

@@ -77,7 +77,7 @@ const INVENTORY_ITEM_UPDATE_MUTATION = `
 `;
 
 
-async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string, retryCount = 0) {
+async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
   try {
     console.log(`  📝 Creating product with productSet: ${product.title}`);
     
@@ -134,13 +134,6 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
     );
 
     if (!response.ok) {
-      // Handle rate limiting with retry
-      if (response.status === 429 && retryCount < 3) {
-        const retryDelay = Math.pow(2, retryCount) * 1000; // Exponential backoff
-        console.log(`  ⚠️ Rate limited (429), retrying in ${retryDelay}ms... (attempt ${retryCount + 1}/3)`);
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return createProduct(product, SHOPIFY_STORE_DOMAIN, SHOPIFY_ADMIN_TOKEN, SHOPIFY_API_VERSION, retryCount + 1);
-      }
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
@@ -196,8 +189,7 @@ async function fixInventoryItem(
   inventoryItemId: string,
   SHOPIFY_STORE_DOMAIN: string,
   SHOPIFY_ADMIN_TOKEN: string,
-  SHOPIFY_API_VERSION: string,
-  retryCount = 0
+  SHOPIFY_API_VERSION: string
 ) {
   console.log(`🔧 Setting requiresShipping=false for ${inventoryItemId}...`);
   
@@ -225,13 +217,6 @@ async function fixInventoryItem(
   );
   
   if (!response.ok) {
-    // Handle rate limiting with retry
-    if (response.status === 429 && retryCount < 3) {
-      const retryDelay = Math.pow(2, retryCount) * 1000; // Exponential backoff
-      console.log(`  ⚠️ Rate limited (429) on inventory update, retrying in ${retryDelay}ms... (attempt ${retryCount + 1}/3)`);
-      await new Promise(resolve => setTimeout(resolve, retryDelay));
-      return fixInventoryItem(inventoryItemId, SHOPIFY_STORE_DOMAIN, SHOPIFY_ADMIN_TOKEN, SHOPIFY_API_VERSION, retryCount + 1);
-    }
     console.error(`❌ Failed to update inventory item: HTTP ${response.status}`);
     return { success: false, error: `HTTP ${response.status}` };
   }
@@ -285,28 +270,25 @@ serve(async (req) => {
     const BATCH_SIZE = 10;
     const results: any[] = [];
     
-    // Process in batches (sequential within each batch to avoid rate limits)
+    // Process in batches
     for (let i = 0; i < products.length; i += BATCH_SIZE) {
       const batch = products.slice(i, i + BATCH_SIZE);
       console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batch.length} products`);
       
-      // Process products sequentially within batch to avoid rate limits
-      for (let j = 0; j < batch.length; j++) {
-        const product = batch[j];
-        console.log(`\n📦 Processing ${j + 1}/${batch.length} in batch: ${product.title}`);
-        
+      const batchPromises = batch.map(async (product) => {
         try {
+          console.log(`\n📦 Processing: ${product.title}`);
+          
           // PHASE 1: Create product atomically (product + variant + metafields)
-          console.log('  📝 Step 1/2: Creating product with productSet...');
+          console.log('  📝 Step 1/3: Creating product with productSet...');
           const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
           
           if (!productData.success) {
-            results.push({
+            return {
               ...productData,
               title: product.title,
               sku: product.sku
-            });
-            continue;
+            };
           }
           
           console.log(`  ✅ Product created: ${productData.productId}`);
@@ -328,7 +310,7 @@ serve(async (req) => {
             console.log(`  ✅ Inventory settings updated`);
           }
           
-          results.push({
+          return {
             success: true,
             productId: productData.productId.replace('gid://shopify/Product/', ''),
             variantId: productData.variantId,
@@ -337,27 +319,25 @@ serve(async (req) => {
             sku: product.sku,
             price: productData.price,
             requiresShippingFixed: fixData.success
-          });
+          };
           
         } catch (error) {
           console.error(`  ❌ Failed: ${product.title}:`, error);
-          results.push({
+          return {
             success: false,
             title: product.title,
             sku: product.sku,
             error: error instanceof Error ? error.message : 'Unknown error'
-          });
+          };
         }
-        
-        // Add delay between products (except last one in batch)
-        if (j < batch.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, 200));
-        }
-      }
+      });
+
+      const batchResults = await Promise.allSettled(batchPromises);
+      results.push(...batchResults.map(r => r.status === 'fulfilled' ? r.value : { success: false, error: 'Promise rejected' }));
 
       // Rate limiting between batches
       if (i + BATCH_SIZE < products.length) {
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve => setTimeout(resolve, 300));
       }
     }
 
