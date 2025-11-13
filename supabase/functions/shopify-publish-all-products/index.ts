@@ -9,116 +9,6 @@ const SHOPIFY_API_VERSION = '2025-07';
 const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN');
 const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN');
 
-interface RateLimitInfo {
-  currentCost: number;
-  availablePoints: number;
-  restoreRate: number;
-  maxPoints: number;
-}
-
-function extractRateLimitInfo(response: Response, data: any): RateLimitInfo | null {
-  // Check HTTP 429 status
-  if (response.status === 429) {
-    return { currentCost: 0, availablePoints: 0, restoreRate: 0, maxPoints: 0 };
-  }
-  
-  // Check GraphQL extensions for throttle status
-  if (data?.extensions?.cost?.throttleStatus) {
-    const throttle = data.extensions.cost.throttleStatus;
-    return {
-      currentCost: throttle.currentlyAvailable || 0,
-      availablePoints: throttle.currentlyAvailable || 0,
-      restoreRate: throttle.restoreRate || 0,
-      maxPoints: throttle.maximumAvailable || 0
-    };
-  }
-  
-  return null;
-}
-
-async function handleRateLimit(attemptNumber: number): Promise<void> {
-  const baseDelay = 2000; // 2 seconds base
-  const maxDelay = 60000; // 60 seconds max
-  const delay = Math.min(baseDelay * Math.pow(2, attemptNumber), maxDelay);
-  
-  console.log(`⏳ Rate limit hit. Waiting ${delay}ms before retry (attempt ${attemptNumber + 1})...`);
-  await new Promise(resolve => setTimeout(resolve, delay));
-}
-
-async function makeShopifyRequest(
-  query: string, 
-  variables: any,
-  operation: string
-): Promise<{ success: boolean; data?: any; error?: string; rateLimited?: boolean }> {
-  
-  const MAX_RETRIES = 3;
-  
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    const response = await fetch(
-      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
-        },
-        body: JSON.stringify({ query, variables })
-      }
-    );
-    
-    // Check for rate limit (429)
-    if (response.status === 429) {
-      if (attempt < MAX_RETRIES - 1) {
-        await handleRateLimit(attempt);
-        continue; // Retry
-      } else {
-        return {
-          success: false,
-          error: 'Rate limit exceeded after 3 retries',
-          rateLimited: true
-        };
-      }
-    }
-    
-    if (!response.ok) {
-      return {
-        success: false,
-        error: `HTTP error! status: ${response.status}`
-      };
-    }
-    
-    const data = await response.json();
-    
-    // Check GraphQL throttle status
-    const rateLimitInfo = extractRateLimitInfo(response, data);
-    if (rateLimitInfo) {
-      console.log(`🔍 API Call: ${operation}`);
-      console.log(`   Available: ${rateLimitInfo.availablePoints}/${rateLimitInfo.maxPoints} points`);
-      console.log(`   Restore rate: ${rateLimitInfo.restoreRate} pts/sec`);
-      
-      if (rateLimitInfo.availablePoints < 100) {
-        console.log(`⚠️ Low points remaining: ${rateLimitInfo.availablePoints}/${rateLimitInfo.maxPoints}`);
-        console.log(`⏳ Proactive throttle: Waiting 2 seconds...`);
-        await new Promise(resolve => setTimeout(resolve, 2000));
-      }
-    }
-    
-    if (data.errors) {
-      return {
-        success: false,
-        error: `GraphQL errors: ${JSON.stringify(data.errors)}`
-      };
-    }
-    
-    return { success: true, data };
-  }
-  
-  return {
-    success: false,
-    error: 'Max retries exceeded'
-  };
-}
-
 // GraphQL query to get all products
 const GET_PRODUCTS_QUERY = `
   query GetProducts($first: Int!, $after: String) {
@@ -214,13 +104,28 @@ async function fetchAllProducts(): Promise<Product[]> {
       variables.after = cursor;
     }
 
-    const result = await makeShopifyRequest(GET_PRODUCTS_QUERY, variables, 'Fetch Products');
-    
-    if (!result.success) {
-      throw new Error(`Failed to fetch products: ${result.error}`);
+    const response = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+        },
+        body: JSON.stringify({ query: GET_PRODUCTS_QUERY, variables })
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch products: HTTP ${response.status}`);
     }
 
-    const data = result.data;
+    const data = await response.json();
+
+    if (data.errors) {
+      throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+    }
+
     const edges = data.data.products.edges;
     products.push(...edges.map((edge: { node: Product }) => edge.node));
 
@@ -237,13 +142,28 @@ async function fetchAllProducts(): Promise<Product[]> {
 async function getTargetPublications(): Promise<{ publications: Publication[]; names: string[] }> {
   console.log('🔍 Looking up target publications...');
 
-  const result = await makeShopifyRequest(GET_PUBLICATIONS_QUERY, {}, 'Get Publications');
-  
-  if (!result.success) {
-    throw new Error(`Failed to fetch publications: ${result.error}`);
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+      },
+      body: JSON.stringify({ query: GET_PUBLICATIONS_QUERY })
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch publications: HTTP ${response.status}`);
   }
 
-  const data = result.data;
+  const data = await response.json();
+
+  if (data.errors) {
+    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+  }
+
   const allPublications: Publication[] = data.data.publications.edges.map((edge: { node: Publication }) => edge.node);
   
   console.log(`  Found ${allPublications.length} total publications:`);
@@ -264,18 +184,31 @@ async function getTargetPublications(): Promise<{ publications: Publication[]; n
   return { publications: targetPublications, names };
 }
 
-async function publishProduct(productId: string, publicationInputs: Array<{ publicationId: string }>): Promise<{ success: boolean; error?: string; rateLimited?: boolean }> {
-  const result = await makeShopifyRequest(
-    PUBLISH_PRODUCT_MUTATION,
-    { id: productId, input: publicationInputs },
-    `Publish Product: ${productId}`
+async function publishProduct(productId: string, publicationInputs: Array<{ publicationId: string }>): Promise<{ success: boolean; error?: string }> {
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+      },
+      body: JSON.stringify({
+        query: PUBLISH_PRODUCT_MUTATION,
+        variables: { id: productId, input: publicationInputs }
+      })
+    }
   );
 
-  if (!result.success) {
-    return { success: false, error: result.error, rateLimited: result.rateLimited };
+  if (!response.ok) {
+    return { success: false, error: `HTTP ${response.status}` };
   }
 
-  const data = result.data;
+  const data = await response.json();
+
+  if (data.errors) {
+    return { success: false, error: JSON.stringify(data.errors) };
+  }
 
   if (data.data.publishablePublish.userErrors.length > 0) {
     const errors = data.data.publishablePublish.userErrors;
@@ -286,20 +219,29 @@ async function publishProduct(productId: string, publicationInputs: Array<{ publ
 }
 
 async function verifyPublish(productId: string): Promise<Array<{ name: string; isPublished: boolean }>> {
-  const result = await makeShopifyRequest(
-    VERIFY_PUBLISH_QUERY,
-    { id: productId },
-    'Verify Publish'
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+      },
+      body: JSON.stringify({
+        query: VERIFY_PUBLISH_QUERY,
+        variables: { id: productId }
+      })
+    }
   );
 
-  if (!result.success) {
-    console.warn(`  ⚠️ Verification failed: ${result.error}`);
+  if (!response.ok) {
+    console.warn(`  ⚠️ Verification failed: HTTP ${response.status}`);
     return [];
   }
 
-  const data = result.data;
+  const data = await response.json();
 
-  if (!data.data.product) {
+  if (data.errors || !data.data.product) {
     return [];
   }
 
@@ -336,35 +278,28 @@ serve(async (req) => {
       });
     }
 
-    // Step 3: Publish products sequentially with small batches
+    // Step 3: Publish products in batches
     console.log(`\n📤 Publishing ${products.length} products to ${names.length} publication(s)...`);
-    console.log('⚡ Processing: 5 products at a time with 1 second delay between batches (safe rate limiting)');
     
-    const BATCH_SIZE = 5; // Reduced from 50 to 5
+    const BATCH_SIZE = 50;
     let publishedCount = 0;
     let failedCount = 0;
     const failures: Array<{ title: string; error: string }> = [];
-    let processed = 0;
 
     for (let i = 0; i < products.length; i += BATCH_SIZE) {
       const batch = products.slice(i, i + BATCH_SIZE);
-      console.log(`\n📦 Batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(products.length / BATCH_SIZE)} (${batch.length} products)...`);
-      console.log(`   Progress: ${processed}/${products.length} products`);
+      console.log(`\n📦 Processing batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(products.length / BATCH_SIZE)} (${batch.length} products)...`);
 
-      // Process batch sequentially (fail-fast)
-      for (const product of batch) {
+      const batchPromises = batch.map(async (product) => {
         try {
-          console.log(`  📤 Publishing: ${product.title}`);
-          
           // Publish product
           const publishResult = await publishProduct(product.id, publicationInputs);
 
           if (!publishResult.success) {
-            const errorMsg = `Failed to publish "${product.title}": ${publishResult.error}`;
-            console.error(`  ❌ ${errorMsg}`);
-            
-            // FAIL-FAST: Stop immediately on error
-            throw new Error(errorMsg);
+            console.error(`  ❌ ${product.title}: ${publishResult.error}`);
+            failedCount++;
+            failures.push({ title: product.title, error: publishResult.error || 'Unknown error' });
+            return;
           }
 
           // Verify publication status
@@ -375,39 +310,18 @@ serve(async (req) => {
             console.log(`  ✅ ${product.title} → ${publishedTo.join(', ')}`);
             publishedCount++;
           } else {
-            const errorMsg = `Published "${product.title}" but verification shows no publications`;
-            console.error(`  ❌ ${errorMsg}`);
-            
-            // FAIL-FAST: Stop immediately on verification failure
-            throw new Error(errorMsg);
+            console.warn(`  ⚠️ ${product.title}: Published but verification shows no publications`);
+            failedCount++;
+            failures.push({ title: product.title, error: 'Verification failed' });
           }
-          
-          processed++;
         } catch (error) {
-          // Log the error and stop processing
-          console.error(`\n🛑 Publishing stopped at product ${processed + 1}/${products.length}`);
-          console.error(`   Successfully published: ${publishedCount} products`);
-          console.error(`   Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-          
-          // Return partial results with error
-          return new Response(
-            JSON.stringify({
-              success: false,
-              error: error instanceof Error ? error.message : 'Unknown error',
-              processed: processed,
-              total: products.length,
-              published: publishedCount,
-              failed: products.length - publishedCount,
-              publicationNames: names,
-              message: `Publishing stopped after processing ${processed}/${products.length} products due to error`
-            }),
-            {
-              status: 500,
-              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-            }
-          );
+          console.error(`  ❌ ${product.title}:`, error);
+          failedCount++;
+          failures.push({ title: product.title, error: error instanceof Error ? error.message : 'Unknown error' });
         }
-      }
+      });
+
+      await Promise.allSettled(batchPromises);
 
       // Rate limiting between batches
       if (i + BATCH_SIZE < products.length) {
