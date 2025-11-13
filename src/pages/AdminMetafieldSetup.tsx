@@ -99,6 +99,9 @@ export default function AdminMetafieldSetup() {
     itemsPerSecond: 0,
     estimatedTimeRemaining: 0
   });
+  
+  // Publishing states
+  const [isPublishing, setIsPublishing] = useState(false);
   const [syncAnalysis, setSyncAnalysis] = useState({
     toCreate: 0,
     toUpdate: 0,
@@ -853,6 +856,48 @@ export default function AdminMetafieldSetup() {
     console.log(`📸 Image upload complete: ${successCount} success, ${uploadResults.size - successCount} failed`);
     
     return uploadResults;
+  };
+
+  const publishAllProducts = async () => {
+    setIsPublishing(true);
+    try {
+      toast.info('📢 Publishing all products to Online Store...', {
+        description: 'This may take a few minutes for large catalogs'
+      });
+      
+      console.log('🚀 Starting bulk product publishing...');
+      const { data, error } = await supabase.functions.invoke('shopify-publish-all-products');
+      
+      if (error) {
+        console.error('❌ Publishing error:', error);
+        throw error;
+      }
+      
+      if (!data.success) {
+        throw new Error(data.error || 'Publishing failed');
+      }
+      
+      console.log(`✅ Publishing complete: ${data.published}/${data.total} products`);
+      
+      toast.success(`Published ${data.published}/${data.total} products! 🎉`, {
+        description: `Publications: ${data.publicationNames.join(', ')}`
+      });
+      
+      if (data.failed > 0) {
+        toast.warning(`${data.failed} products failed to publish`, {
+          description: 'Check console logs for details'
+        });
+        console.log('❌ Failed products:', data.failures);
+      }
+      
+    } catch (error) {
+      console.error('❌ Publishing failed:', error);
+      toast.error('Publishing failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   const fullSync = async (testMode = false) => {
@@ -1669,7 +1714,7 @@ export default function AdminMetafieldSetup() {
             
             <Button 
               onClick={testSync} 
-              disabled={isSyncing}
+              disabled={isSyncing || isPublishing}
               variant="outline"
               className="border-yellow-500 text-yellow-600 hover:bg-yellow-50"
             >
@@ -1687,7 +1732,7 @@ export default function AdminMetafieldSetup() {
             
             <Button 
               onClick={() => fullSync(false)} 
-              disabled={isSyncing}
+              disabled={isSyncing || isPublishing}
               variant="default"
               className="bg-primary"
             >
@@ -1698,14 +1743,32 @@ export default function AdminMetafieldSetup() {
                 </>
               ) : (
                 <>
-                  🔄 Full Sync (Batch Optimized)
+                  🔄 Full Sync (Data Only)
+                </>
+              )}
+            </Button>
+            
+            <Button 
+              onClick={publishAllProducts} 
+              disabled={isSyncing || isPublishing}
+              variant="default"
+              className="bg-green-600 hover:bg-green-700"
+            >
+              {isPublishing ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Publishing...
+                </>
+              ) : (
+                <>
+                  📢 Publish All to Online Store
                 </>
               )}
             </Button>
             
             <Button 
               onClick={cleanupDuplicates} 
-              disabled={isSyncing}
+              disabled={isSyncing || isPublishing}
               variant="destructive"
             >
               {isSyncing ? (
