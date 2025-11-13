@@ -48,6 +48,7 @@ interface ProductUpdate {
   needsImageUpload?: boolean;
   needsVariantFix?: boolean;
   variantId?: string;
+  imageUploaded?: boolean;
 }
 
 interface DiagnosticResult {
@@ -787,8 +788,7 @@ export default function AdminMetafieldSetup() {
   const batchUploadImages = async (productsToUpload: ProductUpdate[]) => {
     const BATCH_SIZE = 10;
     const startTime = Date.now();
-    let successCount = 0;
-    let failCount = 0;
+    const uploadResults = new Map<string, boolean>();
     
     console.log(`📸 Starting image upload for ${productsToUpload.length} products`);
     
@@ -818,11 +818,11 @@ export default function AdminMetafieldSetup() {
           }
           
           console.log(`✅ Successfully uploaded image for ${product.title}`);
-          successCount++;
+          uploadResults.set(product.sku, true);
           return true;
         } catch (error) {
           console.error(`❌ Failed to upload image for ${product.title}:`, error);
-          failCount++;
+          uploadResults.set(product.sku, false);
           return false;
         }
       });
@@ -848,8 +848,10 @@ export default function AdminMetafieldSetup() {
       }
     }
     
-    console.log(`📸 Image upload complete: ${successCount} success, ${failCount} failed`);
-    return successCount;
+    const successCount = Array.from(uploadResults.values()).filter(v => v).length;
+    console.log(`📸 Image upload complete: ${successCount} success, ${uploadResults.size - successCount} failed`);
+    
+    return uploadResults;
   };
 
   const fullSync = async () => {
@@ -1025,11 +1027,13 @@ export default function AdminMetafieldSetup() {
           
           console.log(`✅ Fixed ${data.summary.fixed}/${data.summary.total} variants`);
           
-          // Update status
-          toFixVariants.forEach(p => {
-            const result = data.results.find((r: any) => r.sku === p.sku);
-            if (result && result.success) {
-              p.status = 'fixed';
+          // ✅ FIX: Update in allProductsForUpdate, not just toFixVariants
+          data.results.forEach((result: any) => {
+            if (result.success) {
+              const productInUpdate = allProductsForUpdate.find(p => p.sku === result.sku);
+              if (productInUpdate) {
+                productInUpdate.status = 'fixed';
+              }
             }
           });
         } catch (error) {
@@ -1074,67 +1078,163 @@ export default function AdminMetafieldSetup() {
       
       if (allForImageUpload.length > 0) {
         console.log(`🚀 Phase 5: Uploading ${allForImageUpload.length} images...`);
-        const uploadCount = await batchUploadImages(allForImageUpload);
-        console.log(`✅ Uploaded ${uploadCount} images`);
+        const uploadResults = await batchUploadImages(allForImageUpload);
+        
+        // ✅ Update product status based on upload results
+        uploadResults.forEach((success, sku) => {
+          const product = allProductsForUpdate.find(p => p.sku === sku);
+          if (product) {
+            product.imageUploaded = success;
+          }
+        });
+        
+        const successCount = Array.from(uploadResults.values()).filter(v => v).length;
+        console.log(`✅ Uploaded ${successCount}/${uploadResults.size} images`);
       } else {
         console.log('⚠️ Phase 5: No images to upload');
       }
       
-      // Phase 6: Re-Verify Product Completeness
-      console.log('🔍 Phase 6: Re-verifying all products from Shopify...');
-      setSyncProgress({ phase: 6, phaseName: 'Verifying Completeness', current: 0, total: 1, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      // Phase 6: Complete Roam ↔ Shopify Verification
+      console.log('🔍 Phase 6: Comprehensive Roam ↔ Shopify verification...');
+      setSyncProgress({ phase: 6, phaseName: 'Verifying Sync Completeness', current: 0, total: 1, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
       
       const { data: verifyData, error: verifyError } = await supabase.functions.invoke('shopify-list-products', {
         body: { limit: 250 }
       });
       
       if (verifyError) {
-        console.error('Verification failed:', verifyError);
+        console.error('❌ Verification failed:', verifyError);
+        toast.error('Verification failed', {
+          description: 'Could not verify sync completeness'
+        });
       } else {
-        const verifiedProducts = new Map();
+        // Build comprehensive verification map
+        const shopifyProducts = new Map();
         verifyData.products.forEach((p: any) => {
           const variant = p.node.variants?.edges?.[0]?.node;
           const sku = variant?.sku || '';
           if (sku) {
-            verifiedProducts.set(sku, {
+            shopifyProducts.set(sku, {
               id: p.node.id.replace('gid://shopify/Product/', ''),
+              title: p.node.title,
               sku,
               price: variant.price,
               requiresShipping: variant.requiresShipping,
               taxable: variant.taxable,
-              hasImages: p.node.images?.edges?.length > 0
+              inventoryPolicy: variant.inventoryPolicy,
+              hasImages: p.node.images?.edges?.length > 0,
+              metafields: p.node.metafields?.edges?.map((m: any) => ({
+                key: m.node.key,
+                value: m.node.value
+              })) || []
             });
           }
         });
         
-        // Check completeness
-        const issues = [];
-        allProductsForUpdate.forEach(p => {
-          if (p.status === 'error') return;
-          
-          const verified = verifiedProducts.get(p.sku);
-          if (!verified) {
-            issues.push(`${p.sku}: Not found in Shopify`);
-          } else {
-            if (verified.requiresShipping === true) {
-              issues.push(`${p.sku}: Still marked as physical product`);
-            }
-            if (verified.taxable === true) {
-              issues.push(`${p.sku}: Still marked as taxable`);
-            }
-            if (!verified.hasImages) {
-              issues.push(`${p.sku}: Missing image`);
-            }
+        console.log(`📊 Verification Data:`);
+        console.log(`   Roam Products: ${allRoamProducts.length}`);
+        console.log(`   Shopify Products: ${shopifyProducts.size}`);
+        
+        // ✅ CHECK 1: All Roam products exist in Shopify
+        const missingInShopify: string[] = [];
+        allRoamProducts.forEach(roamProduct => {
+          if (!shopifyProducts.has(roamProduct.code)) {
+            missingInShopify.push(roamProduct.code);
           }
         });
         
+        // ✅ CHECK 2: Orphaned Shopify products (not in Roam)
+        const orphanedInShopify: string[] = [];
+        const roamSkuSet = new Set(allRoamProducts.map(p => p.code));
+        shopifyProducts.forEach((_, sku) => {
+          if (!roamSkuSet.has(sku)) {
+            orphanedInShopify.push(sku);
+          }
+        });
+        
+        // ✅ CHECK 3: Detailed validation for each product
+        const issues: string[] = [];
+        
+        allRoamProducts.forEach(roamProduct => {
+          const shopifyProduct = shopifyProducts.get(roamProduct.code);
+          
+          if (!shopifyProduct) {
+            issues.push(`${roamProduct.code}: Missing from Shopify`);
+            return;
+          }
+          
+          // Validate SKU
+          if (shopifyProduct.sku !== roamProduct.code) {
+            issues.push(`${roamProduct.code}: SKU mismatch (got: ${shopifyProduct.sku})`);
+          }
+          
+          // Validate Price
+          const expectedPrice = (roamProduct.retailPrice / 100).toFixed(2);
+          if (shopifyProduct.price !== expectedPrice) {
+            issues.push(`${roamProduct.code}: Price mismatch (expected: ${expectedPrice}, got: ${shopifyProduct.price})`);
+          }
+          
+          // Validate Variant Settings
+          if (shopifyProduct.requiresShipping === true) {
+            issues.push(`${roamProduct.code}: Still marked as physical product (requiresShipping: true)`);
+          }
+          
+          if (shopifyProduct.taxable === true) {
+            issues.push(`${roamProduct.code}: Still marked as taxable (taxable: true)`);
+          }
+          
+          if (shopifyProduct.inventoryPolicy !== 'CONTINUE') {
+            issues.push(`${roamProduct.code}: Wrong inventory policy (expected: CONTINUE, got: ${shopifyProduct.inventoryPolicy})`);
+          }
+          
+          // Validate Images
+          if (!shopifyProduct.hasImages) {
+            issues.push(`${roamProduct.code}: Missing product image`);
+          }
+          
+          // Validate Metafields (at least basic ones)
+          const expectedMetafields = generateMetafieldsFromJson(roamProduct);
+          const hasAllMetafields = expectedMetafields.every(expected => 
+            shopifyProduct.metafields.some(actual => 
+              actual.key === expected.key && actual.value === expected.value
+            )
+          );
+          
+          if (!hasAllMetafields) {
+            issues.push(`${roamProduct.code}: Metafields incomplete or incorrect`);
+          }
+        });
+        
+        // ✅ SUMMARY
+        console.log(`\n🔍 === VERIFICATION SUMMARY ===`);
+        console.log(`Total Roam Products: ${allRoamProducts.length}`);
+        console.log(`Total Shopify Products: ${shopifyProducts.size}`);
+        console.log(`Missing in Shopify: ${missingInShopify.length}`);
+        console.log(`Orphaned in Shopify: ${orphanedInShopify.length}`);
+        console.log(`Products with Issues: ${issues.length}`);
+        
+        if (missingInShopify.length > 0) {
+          console.error('❌ Missing in Shopify:', missingInShopify);
+        }
+        
+        if (orphanedInShopify.length > 0) {
+          console.warn('⚠️ Orphaned in Shopify (not in Roam):', orphanedInShopify);
+        }
+        
         if (issues.length > 0) {
-          console.warn('⚠️ Verification found issues:', issues);
-          toast.warning('Sync completed with issues', {
-            description: `${issues.length} products have incomplete data. Check console for details.`
+          console.error('❌ Product Issues Found:', issues);
+          toast.error('Sync completed with issues', {
+            description: `${issues.length} products have issues. Check console for details.`
+          });
+        } else if (missingInShopify.length === 0 && orphanedInShopify.length === 0) {
+          console.log('✅ ✅ ✅ ALL PRODUCTS VERIFIED COMPLETE AND IN SYNC! ✅ ✅ ✅');
+          toast.success('All products verified!', {
+            description: `${allRoamProducts.length} products are in perfect sync with Roam API`
           });
         } else {
-          console.log('✅ All products verified complete!');
+          toast.warning('Sync verification completed', {
+            description: `Found ${missingInShopify.length} missing and ${orphanedInShopify.length} orphaned products`
+          });
         }
       }
       
