@@ -9,6 +9,35 @@ interface RequestBody {
   altText?: string;
 }
 
+// Helper function for exponential backoff retry on throttle errors
+async function withRetry<T>(
+  operation: () => Promise<T>,
+  operationName: string,
+  maxRetries: number = 5
+): Promise<T> {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (error: any) {
+      const isThrottled = error?.message?.includes('THROTTLED') || 
+                          error?.message?.includes('Throttled');
+      
+      if (!isThrottled || attempt === maxRetries) {
+        throw error;
+      }
+      
+      // Exponential backoff: 1s, 2s, 4s, 8s, 16s with ±20% jitter
+      const baseDelay = 1000 * Math.pow(2, attempt);
+      const jitter = Math.random() * 0.4 - 0.2;
+      const delay = baseDelay * (1 + jitter);
+      
+      console.warn(`⚠️ ${operationName} throttled (attempt ${attempt + 1}/${maxRetries}). Retrying in ${Math.round(delay)}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  throw new Error(`${operationName} failed after ${maxRetries} retries`);
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
@@ -67,27 +96,38 @@ Deno.serve(async (req) => {
 
     console.log(`📸 Uploading image for product ${productId}: ${imageUrl}`);
 
-    const response = await fetch(adminUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
+    const result = await withRetry(
+      async () => {
+        const response = await fetch(adminUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
+          },
+          body: JSON.stringify({ query: mutation, variables }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Shopify API error: ${response.status} ${response.statusText}`);
+        }
+
+        const data = await response.json();
+
+        if (data.errors) {
+          throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+        }
+
+        if (data.data?.productCreateMedia?.mediaUserErrors?.length > 0) {
+          const errors = data.data.productCreateMedia.mediaUserErrors
+            .map((e: any) => e.message)
+            .join(', ');
+          throw new Error(`Shopify errors: ${errors}`);
+        }
+
+        return data;
       },
-      body: JSON.stringify({ query: mutation, variables }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Shopify API error: ${response.status} ${response.statusText}`);
-    }
-
-    const result = await response.json();
-
-    if (result.data?.productCreateMedia?.mediaUserErrors?.length > 0) {
-      const errors = result.data.productCreateMedia.mediaUserErrors
-        .map((e: any) => e.message)
-        .join(', ');
-      throw new Error(`Shopify errors: ${errors}`);
-    }
+      `Upload image for ${productId}`
+    );
 
     console.log(`✓ Successfully uploaded image for ${productId}`);
 

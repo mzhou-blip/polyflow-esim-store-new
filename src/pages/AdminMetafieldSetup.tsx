@@ -1029,7 +1029,9 @@ export default function AdminMetafieldSetup() {
           
           const metafieldsChanged = hasMetafieldChanges(existing.metafields, expectedMetafields);
           const priceChanged = hasPriceChange(existing.price, roamProduct.retailPrice);
-          const needsImages = needsImageUpload(existing.hasImages);
+          
+          // ✅ FIX: ALWAYS check if images are missing, regardless of other changes
+          const needsImages = !existing.hasImages || existing.hasImages === false;
           
           // Check variant settings (reading from InventoryItem)
           const variantIssues = existing.requiresShipping === true;
@@ -1041,7 +1043,7 @@ export default function AdminMetafieldSetup() {
             status: 'pending',
             matchedJson: roamProduct,
             hasChanges: metafieldsChanged || priceChanged,
-            needsImageUpload: needsImages,
+            needsImageUpload: needsImages, // This will now be true for all products missing images
             needsVariantFix: variantIssues,
             variantId: existing.variantId
           };
@@ -1056,8 +1058,10 @@ export default function AdminMetafieldSetup() {
             toFixVariants.push(productUpdate);
           }
           
+          // ✅ FIX: Add to image upload queue even if no other changes
           if (needsImages) {
             toImageUpload.push(productUpdate);
+            console.log(`📸 Queued for image upload: ${roamProduct.name} (existing product without image)`);
           }
         }
       });
@@ -1139,55 +1143,47 @@ export default function AdminMetafieldSetup() {
         console.log('✓ Phase 4.5: No variants need fixing');
       }
       
-      // Phase 5: Batch Upload Images (with enhanced debugging)
-      console.log('🔍 === Phase 5 Debug ===');
-      console.log('Total products:', allProductsForUpdate.length);
-      console.log('By status:', {
-        created: allProductsForUpdate.filter(p => p.status === 'created').length,
-        updated: allProductsForUpdate.filter(p => p.status === 'updated').length,
-        fixed: allProductsForUpdate.filter(p => p.status === 'fixed').length,
-        unchanged: allProductsForUpdate.filter(p => p.status === 'unchanged').length,
-        error: allProductsForUpdate.filter(p => p.status === 'error').length
-      });
+      // Phase 5: Batch Upload Images
+      console.log('🔍 === Phase 5: Image Upload ===');
       
-      // Primary filter
+      // ✅ SIMPLIFIED LOGIC: Upload images for ANY product that needs them
       const productsNeedingImages = allProductsForUpdate.filter(p => 
-        p.status !== 'error' && p.needsImageUpload && p.matchedJson
+        p.status !== 'error' && 
+        p.needsImageUpload === true && 
+        p.matchedJson // Has JSON data for image generation
       );
-      
-      // Fallback: Also collect newly created products
-      const newlyCreated = allProductsForUpdate.filter(p => 
-        p.status === 'created' && p.matchedJson
-      );
-      
-      // Merge and deduplicate
-      const allForImageUpload = [
-        ...productsNeedingImages,
-        ...newlyCreated.filter(nc => !productsNeedingImages.some(p => p.id === nc.id))
-      ];
-      
-      console.log('Filter results:', {
-        needsImageUpload: productsNeedingImages.length,
-        newlyCreated: newlyCreated.length,
-        final: allForImageUpload.length
+
+      console.log(`Found ${productsNeedingImages.length} products needing images:`, {
+        total: allProductsForUpdate.length,
+        needingImages: productsNeedingImages.length,
+        byStatus: {
+          created: productsNeedingImages.filter(p => p.status === 'created').length,
+          updated: productsNeedingImages.filter(p => p.status === 'updated').length,
+          fixed: productsNeedingImages.filter(p => p.status === 'fixed').length,
+          unchanged: productsNeedingImages.filter(p => p.status === 'unchanged').length
+        }
       });
       
-      if (allForImageUpload.length > 0) {
-        console.log(`🚀 Phase 5: Uploading ${allForImageUpload.length} images...`);
-        const uploadResults = await batchUploadImages(allForImageUpload);
+      if (productsNeedingImages.length > 0) {
+        console.log(`🚀 Uploading ${productsNeedingImages.length} images...`);
+        const uploadResults = await batchUploadImages(productsNeedingImages);
         
-        // ✅ Update product status based on upload results
+        // Update product status based on upload results
         uploadResults.forEach((success, sku) => {
           const product = allProductsForUpdate.find(p => p.sku === sku);
           if (product) {
             product.imageUploaded = success;
+            // If product was unchanged but got an image, mark it as updated
+            if (product.status === 'unchanged' && success) {
+              product.status = 'updated';
+            }
           }
         });
         
         const successCount = Array.from(uploadResults.values()).filter(v => v).length;
         console.log(`✅ Uploaded ${successCount}/${uploadResults.size} images`);
       } else {
-        console.log('⚠️ Phase 5: No images to upload');
+        console.log('✓ Phase 5: All products already have images');
       }
       
       // Phase 6: Complete Roam ↔ Shopify Verification
