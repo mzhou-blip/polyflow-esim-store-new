@@ -290,74 +290,93 @@ serve(async (req) => {
       const batch = products.slice(i, i + BATCH_SIZE);
       console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batch.length} products`);
       
-      // Process products sequentially within batch to avoid rate limits
-      for (let j = 0; j < batch.length; j++) {
-        const product = batch[j];
-        console.log(`\n📦 Processing ${j + 1}/${batch.length} in batch: ${product.title}`);
+      // Process products in chunks of 5 concurrently
+      const CONCURRENT_SIZE = 5;
+      
+      for (let j = 0; j < batch.length; j += CONCURRENT_SIZE) {
+        const chunk = batch.slice(j, j + CONCURRENT_SIZE);
+        console.log(`  Processing chunk ${Math.floor(j / CONCURRENT_SIZE) + 1}: ${chunk.length} products concurrently`);
         
-        try {
-          // PHASE 1: Create product atomically (product + variant + metafields)
-          console.log('  📝 Step 1/2: Creating product with productSet...');
-          const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
-          
-          if (!productData.success) {
-            results.push({
-              ...productData,
+        // Process chunk concurrently
+        const chunkPromises = chunk.map(async (product) => {
+          try {
+            console.log(`\n📦 Processing: ${product.title}`);
+            
+            // PHASE 1: Create product
+            console.log('  📝 Step 1/2: Creating product...');
+            const productData = await createProduct(
+              product, 
+              SHOPIFY_STORE_DOMAIN!, 
+              SHOPIFY_ADMIN_TOKEN!, 
+              SHOPIFY_API_VERSION
+            );
+            
+            if (!productData.success) {
+              return {
+                ...productData,
+                title: product.title,
+                sku: product.sku
+              };
+            }
+            
+            console.log(`  ✅ Product created: ${productData.productId}`);
+            
+            // PHASE 2: Fix inventory
+            console.log('  🔧 Step 2/2: Setting requiresShipping=false...');
+            const fixData = await fixInventoryItem(
+              productData.inventoryItemId,
+              SHOPIFY_STORE_DOMAIN!,
+              SHOPIFY_ADMIN_TOKEN!,
+              SHOPIFY_API_VERSION
+            );
+            
+            if (!fixData.success) {
+              console.warn(`  ⚠️ Could not update requiresShipping: ${fixData.error}`);
+            }
+            
+            return {
+              success: true,
+              productId: productData.productId.replace('gid://shopify/Product/', ''),
+              variantId: productData.variantId,
+              inventoryItemId: productData.inventoryItemId,
               title: product.title,
-              sku: product.sku
-            });
-            continue;
+              sku: product.sku,
+              price: productData.price,
+              requiresShippingFixed: fixData.success
+            };
+            
+          } catch (error) {
+            console.error(`  ❌ Failed: ${product.title}:`, error);
+            return {
+              success: false,
+              title: product.title,
+              sku: product.sku,
+              error: error instanceof Error ? error.message : 'Unknown error'
+            };
           }
-          
-          console.log(`  ✅ Product created: ${productData.productId}`);
-          console.log(`     - SKU: ${productData.sku}`);
-          console.log(`     - Price: $${productData.price}`);
-          
-          // PHASE 2: Fix inventory item (requiresShipping = false)
-          console.log('  🔧 Step 2/2: Setting requiresShipping=false...');
-          const fixData = await fixInventoryItem(
-            productData.inventoryItemId,
-            SHOPIFY_STORE_DOMAIN!,
-            SHOPIFY_ADMIN_TOKEN!,
-            SHOPIFY_API_VERSION
-          );
-          
-          if (!fixData.success) {
-            console.warn(`  ⚠️ Could not update requiresShipping: ${fixData.error}`);
-          } else {
-            console.log(`  ✅ Inventory settings updated`);
-          }
-          
-          results.push({
-            success: true,
-            productId: productData.productId.replace('gid://shopify/Product/', ''),
-            variantId: productData.variantId,
-            inventoryItemId: productData.inventoryItemId,
-            title: product.title,
-            sku: product.sku,
-            price: productData.price,
-            requiresShippingFixed: fixData.success
-          });
-          
-        } catch (error) {
-          console.error(`  ❌ Failed: ${product.title}:`, error);
-          results.push({
-            success: false,
-            title: product.title,
-            sku: product.sku,
-            error: error instanceof Error ? error.message : 'Unknown error'
-          });
+        });
+        
+        // Wait for all products in chunk to complete
+        const chunkResults = await Promise.all(chunkPromises);
+        results.push(...chunkResults);
+        
+        // Check for any failures and throw immediately to stop sync
+        const failures = chunkResults.filter(r => !r.success);
+        if (failures.length > 0) {
+          const errorMsg = `${failures.length} product(s) failed in chunk. First error: ${failures[0].error || 'Unknown'}`;
+          console.error(`❌ Stopping sync due to errors: ${errorMsg}`);
+          throw new Error(errorMsg);
         }
         
-        // Add delay between products (except last one in batch)
-        if (j < batch.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, 200));
+        // Small delay between chunks (within same batch)
+        if (j + CONCURRENT_SIZE < batch.length) {
+          await new Promise(resolve => setTimeout(resolve, 50));
         }
       }
 
-      // Rate limiting between batches
+      // Delay between batches (reduced from 500ms to 200ms)
       if (i + BATCH_SIZE < products.length) {
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve => setTimeout(resolve, 200));
       }
     }
 
