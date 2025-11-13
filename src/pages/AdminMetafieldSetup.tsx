@@ -707,13 +707,22 @@ export default function AdminMetafieldSetup() {
         });
       } catch (error) {
         console.error('Batch create failed:', error);
+        
+        // Check for rate limit errors
+        const errorMessage = error instanceof Error ? error.message : 'Batch failed';
+        if (errorMessage.includes('429') || errorMessage.toLowerCase().includes('rate limit')) {
+          toast.error('Rate limit reached', {
+            description: 'Shopify API rate limit exceeded. The sync will automatically retry. Consider upgrading your Shopify plan for higher limits.'
+          });
+        }
+        
         batch.forEach((jp, idx) => {
           results.push({
             id: `error-${i + idx}`,
             title: jp.name,
             sku: jp.code,
             status: 'error',
-            error: error instanceof Error ? error.message : 'Batch failed',
+            error: errorMessage,
             matchedJson: jp
           });
         });
@@ -734,7 +743,7 @@ export default function AdminMetafieldSetup() {
       });
       
       if (i + BATCH_SIZE < productsToCreate.length) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, 1000));
       }
     }
     
