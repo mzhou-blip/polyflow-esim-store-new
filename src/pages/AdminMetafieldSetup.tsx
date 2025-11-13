@@ -87,6 +87,7 @@ export default function AdminMetafieldSetup() {
   const [isLoadingDefinitions, setIsLoadingDefinitions] = useState(false);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [imageProgress, setImageProgress] = useState(0);
+  const [isTestMode, setIsTestMode] = useState(false);
   
   // Full sync states
   const [isSyncing, setIsSyncing] = useState(false);
@@ -854,22 +855,28 @@ export default function AdminMetafieldSetup() {
     return uploadResults;
   };
 
-  const fullSync = async () => {
+  const fullSync = async (testMode = false) => {
     setIsSyncing(true);
     const syncStartTime = Date.now();
     setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
     
     try {
       // Phase 1: Load ALL Roam Products
-      console.log('🚀 Phase 1: Loading ALL products from Roam API...');
+      console.log(`🚀 ${testMode ? '🧪 TEST MODE: ' : ''}Phase 1: Loading products from Roam API...`);
       const { data: roamData, error: roamError } = await supabase.functions.invoke('roam-list-products');
       
       if (roamError) throw roamError;
       if (!roamData.success) throw new Error(roamData.error || 'Failed to load Roam products');
       
       const allRoamProducts: JsonProduct[] = roamData.data.products;
-      console.log(`✅ Loaded ${allRoamProducts.length} products from Roam API`);
-      setJsonData(allRoamProducts);
+      
+      // Limit to 10 products if in test mode
+      const productsToProcess = testMode 
+        ? allRoamProducts.slice(0, 10) 
+        : allRoamProducts;
+      
+      console.log(`✅ ${testMode ? '🧪 TEST MODE: ' : ''}Processing ${productsToProcess.length} products from Roam API`);
+      setJsonData(productsToProcess);
       
       // Phase 2: Load ALL Shopify Products with metadata
       setSyncProgress({ phase: 2, phaseName: 'Loading Shopify Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
@@ -915,7 +922,7 @@ export default function AdminMetafieldSetup() {
       const unchanged: ProductUpdate[] = [];
       const toImageUpload: ProductUpdate[] = [];
       
-      allRoamProducts.forEach(roamProduct => {
+      productsToProcess.forEach(roamProduct => {
         const existing = existingProducts.get(roamProduct.code);
         
         if (!existing) {
@@ -1092,7 +1099,7 @@ export default function AdminMetafieldSetup() {
       }
       
       // Phase 6: Complete Roam ↔ Shopify Verification
-      console.log('🔍 Phase 6: Comprehensive Roam ↔ Shopify verification...');
+      console.log(`🔍 ${testMode ? '🧪 TEST MODE: ' : ''}Phase 6: Comprehensive Roam ↔ Shopify verification...`);
       setSyncProgress({ phase: 6, phaseName: 'Verifying Sync Completeness', current: 0, total: 1, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
       
       const { data: verifyData, error: verifyError } = await supabase.functions.invoke('shopify-list-products', {
@@ -1132,7 +1139,7 @@ export default function AdminMetafieldSetup() {
         
         // ✅ CHECK 1: All Roam products exist in Shopify
         const missingInShopify: string[] = [];
-        allRoamProducts.forEach(roamProduct => {
+        productsToProcess.forEach(roamProduct => {
           if (!shopifyProducts.has(roamProduct.code)) {
             missingInShopify.push(roamProduct.code);
           }
@@ -1140,7 +1147,7 @@ export default function AdminMetafieldSetup() {
         
         // ✅ CHECK 2: Orphaned Shopify products (not in Roam)
         const orphanedInShopify: string[] = [];
-        const roamSkuSet = new Set(allRoamProducts.map(p => p.code));
+        const roamSkuSet = new Set(productsToProcess.map(p => p.code));
         shopifyProducts.forEach((_, sku) => {
           if (!roamSkuSet.has(sku)) {
             orphanedInShopify.push(sku);
@@ -1150,7 +1157,7 @@ export default function AdminMetafieldSetup() {
         // ✅ CHECK 3: Detailed validation for each product
         const issues: string[] = [];
         
-        allRoamProducts.forEach(roamProduct => {
+        productsToProcess.forEach(roamProduct => {
           const shopifyProduct = shopifyProducts.get(roamProduct.code);
           
           if (!shopifyProduct) {
@@ -1193,8 +1200,8 @@ export default function AdminMetafieldSetup() {
         });
         
         // ✅ SUMMARY
-        console.log(`\n🔍 === VERIFICATION SUMMARY ===`);
-        console.log(`Total Roam Products: ${allRoamProducts.length}`);
+        console.log(`\n🔍 === ${testMode ? 'TEST MODE ' : ''}VERIFICATION SUMMARY ===`);
+        console.log(`${testMode ? 'Sample Size: 10 products' : `Total Roam Products: ${productsToProcess.length}`}`);
         console.log(`Total Shopify Products: ${shopifyProducts.size}`);
         console.log(`Missing in Shopify: ${missingInShopify.length}`);
         console.log(`Orphaned in Shopify: ${orphanedInShopify.length}`);
@@ -1244,6 +1251,15 @@ export default function AdminMetafieldSetup() {
     } finally {
       setIsSyncing(false);
       setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+    }
+  };
+
+  const testSync = async () => {
+    setIsTestMode(true);
+    try {
+      await fullSync(true);
+    } finally {
+      setIsTestMode(false);
     }
   };
 
@@ -1491,15 +1507,33 @@ export default function AdminMetafieldSetup() {
             </Button>
             
             <Button 
-              onClick={fullSync} 
+              onClick={testSync} 
+              disabled={isSyncing}
+              variant="outline"
+              className="border-yellow-500 text-yellow-600 hover:bg-yellow-50"
+            >
+              {isSyncing && isTestMode ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  🧪 Test: Phase {syncProgress.phase}/6...
+                </>
+              ) : (
+                <>
+                  🧪 Test Sync (10 products only)
+                </>
+              )}
+            </Button>
+            
+            <Button 
+              onClick={() => fullSync(false)} 
               disabled={isSyncing}
               variant="default"
               className="bg-primary"
             >
-              {isSyncing ? (
+              {isSyncing && !isTestMode ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Phase {syncProgress.phase}/5: {syncProgress.phaseName}...
+                  Phase {syncProgress.phase}/6: {syncProgress.phaseName}...
                 </>
               ) : (
                 <>
@@ -1508,6 +1542,17 @@ export default function AdminMetafieldSetup() {
               )}
             </Button>
           </div>
+          
+          {isTestMode && (
+            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+              <div className="flex items-center gap-2 text-yellow-800 font-semibold">
+                ⚠️ TEST MODE ACTIVE
+              </div>
+              <p className="text-sm text-yellow-700 mt-1">
+                Only processing first 10 products. Review results before running full sync.
+              </p>
+            </div>
+          )}
           
           {isSyncing && syncProgress.phase > 0 && (
             <div className="space-y-2 mt-4 p-4 bg-background rounded-lg border">
