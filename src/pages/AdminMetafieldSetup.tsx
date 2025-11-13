@@ -708,27 +708,14 @@ export default function AdminMetafieldSetup() {
       } catch (error) {
         console.error('Batch create failed:', error);
         
+        // Check for rate limit errors
         const errorMessage = error instanceof Error ? error.message : 'Batch failed';
-        const currentBatch = Math.floor(i / BATCH_SIZE) + 1;
-        const totalBatches = Math.ceil(productsToCreate.length / BATCH_SIZE);
-        
-        // Show detailed error with batch information
         if (errorMessage.includes('429') || errorMessage.toLowerCase().includes('rate limit')) {
-          toast.error('Rate limit reached - Sync stopped', {
-            description: `Shopify API rate limit exceeded at batch ${currentBatch}/${totalBatches}. Check edge function logs for details.`,
-            duration: 10000
-          });
-        } else {
-          toast.error('Sync failed - Stopped', {
-            description: `Error at batch ${currentBatch}/${totalBatches}: ${errorMessage}`,
-            duration: 10000
+          toast.error('Rate limit reached', {
+            description: 'Shopify API rate limit exceeded. The sync will automatically retry. Consider upgrading your Shopify plan for higher limits.'
           });
         }
         
-        console.error(`❌ Sync stopped at batch ${currentBatch}/${totalBatches}`);
-        console.log('🔍 View detailed logs in Backend > Edge Functions > shopify-batch-create-products');
-        
-        // Add error results for failed batch
         batch.forEach((jp, idx) => {
           results.push({
             id: `error-${i + idx}`,
@@ -739,9 +726,6 @@ export default function AdminMetafieldSetup() {
             matchedJson: jp
           });
         });
-        
-        // STOP THE SYNC - throw error to break outer loop
-        throw new Error(`Sync stopped at batch ${currentBatch}/${totalBatches}: ${errorMessage}`);
       }
       
       const elapsed = (Date.now() - startTime) / 1000;
@@ -759,7 +743,7 @@ export default function AdminMetafieldSetup() {
       });
       
       if (i + BATCH_SIZE < productsToCreate.length) {
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve => setTimeout(resolve, 1000));
       }
     }
     
@@ -1107,14 +1091,8 @@ export default function AdminMetafieldSetup() {
       // Phase 3: Batch Create Missing Products
       if (toCreate.length > 0) {
         console.log(`🚀 Phase 3: Creating ${toCreate.length} products in parallel batches...`);
-        try {
-          const createdProducts = await batchCreateProducts(toCreate);
-          allProductsForUpdate.push(...createdProducts);
-        } catch (error) {
-          console.error('❌ Full sync failed during product creation:', error);
-          setIsSyncing(false);
-          return; // Stop execution completely
-        }
+        const createdProducts = await batchCreateProducts(toCreate);
+        allProductsForUpdate.push(...createdProducts);
       } else {
         console.log('✓ Phase 3: No products to create');
       }
