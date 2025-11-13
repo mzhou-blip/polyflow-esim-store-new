@@ -50,3 +50,9 @@ verify_jwt = true
 
 [functions.repair-shopify-fulfillment]
 verify_jwt = true
+
+[functions.shopify-bulk-import-products]
+verify_jwt = false
+
+[functions.shopify-check-bulk-status]
+verify_jwt = false
