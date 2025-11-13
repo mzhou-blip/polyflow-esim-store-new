@@ -29,6 +29,22 @@ const CREATE_PRODUCT_MUTATION = `
         id
         title
         handle
+        variants(first: 1) {
+          edges {
+            node {
+              id
+              sku
+              price
+              taxable
+              inventoryPolicy
+              inventoryItem {
+                id
+                requiresShipping
+                tracked
+              }
+            }
+          }
+        }
       }
       userErrors {
         field
@@ -100,7 +116,16 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
       productType: 'eSIM',
       status: 'ACTIVE',
       tags: product.tags,
-      metafields
+      metafields,
+      variants: [{
+        price: product.price,
+        sku: product.sku,
+        inventoryPolicy: 'CONTINUE',
+        taxable: false,
+        inventoryItem: {
+          tracked: false
+        }
+      }]
     }
   };
   
@@ -139,94 +164,15 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
     };
   }
   
+  const createdProduct = data.data.productCreate.product;
+  const variant = createdProduct.variants?.edges?.[0]?.node;
+  
   return {
     success: true,
-    productId: data.data.productCreate.product.id
+    productId: createdProduct.id,
+    variantId: variant?.id,
+    inventoryItemId: variant?.inventoryItem?.id
   };
-}
-
-async function createVariant(productId: string, sku: string, price: string, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
-  console.log(`💰 Creating variant: SKU=${sku}, Price=${price}`);
-  
-  const variables = {
-    productId,
-    strategy: 'REMOVE_STANDALONE_VARIANT',
-    variants: [{
-      price,
-      inventoryItem: {
-        sku,
-        tracked: false
-      },
-      inventoryPolicy: 'CONTINUE',
-      taxable: false
-    }]
-  };
-  
-  const response = await fetch(
-    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ 
-        query: CREATE_VARIANTS_MUTATION, 
-        variables 
-      })
-    }
-  );
-  
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  
-  const data = await response.json();
-  
-  if (data.errors) {
-    console.error('GraphQL errors:', JSON.stringify(data.errors, null, 2));
-    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
-  }
-  
-  if (data.data.productVariantsBulkCreate.userErrors.length > 0) {
-    console.error('User errors:', JSON.stringify(data.data.productVariantsBulkCreate.userErrors, null, 2));
-    return {
-      success: false,
-      error: data.data.productVariantsBulkCreate.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
-      step: 'variant_creation'
-    };
-  }
-  
-  // VERIFY THE VARIANT WAS CREATED CORRECTLY
-  const variants = data.data.productVariantsBulkCreate.productVariants;
-  if (variants && variants.length > 0) {
-    const variant = variants[0];
-    console.log(`✅ Variant created:`, {
-      id: variant.id,
-      sku: variant.sku,
-      price: variant.price,
-      requiresShipping: variant.inventoryItem?.requiresShipping,
-      tracked: variant.inventoryItem?.tracked,
-      taxable: variant.taxable,
-      inventoryPolicy: variant.inventoryPolicy
-    });
-    
-    // VALIDATE (requiresShipping will be set in Phase 4.5)
-    const issues = [];
-    if (variant.sku !== sku) issues.push(`SKU mismatch: expected ${sku}, got ${variant.sku}`);
-    if (variant.price !== price) issues.push(`Price mismatch: expected ${price}, got ${variant.price}`);
-    if (variant.taxable !== false) issues.push(`taxable should be false, got ${variant.taxable}`);
-    
-    if (issues.length > 0) {
-      console.error('⚠️ VARIANT VALIDATION FAILED:', issues);
-      return {
-        success: false,
-        error: `Variant validation failed: ${issues.join('; ')}`
-      };
-    }
-  }
-  
-  return { success: true };
 }
 
 async function publishToOnlineStore(
@@ -314,7 +260,7 @@ serve(async (req) => {
       
       const batchPromises = batch.map(async (product) => {
         try {
-          // STEP 1: Create product (no variants)
+          // STEP 1: Create product with variant (atomic operation)
           const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
           if (!productData.success) {
             return {
@@ -324,26 +270,7 @@ serve(async (req) => {
             };
           }
           
-          // STEP 2: Create variant with SKU/price
-          const variantData = await createVariant(
-            productData.productId,
-            product.sku,
-            product.price,
-            SHOPIFY_STORE_DOMAIN!,
-            SHOPIFY_ADMIN_TOKEN!,
-            SHOPIFY_API_VERSION
-          );
-          
-          if (!variantData.success) {
-            return {
-              ...variantData,
-              title: product.title,
-              sku: product.sku,
-              step: 'variant_creation'
-            };
-          }
-          
-          // STEP 3: Publish to Online Store
+          // STEP 2: Publish to Online Store
           const publishData = await publishToOnlineStore(
             productData.productId,
             SHOPIFY_STORE_DOMAIN!,
@@ -359,6 +286,8 @@ serve(async (req) => {
           return {
             success: true,
             productId: productData.productId.replace('gid://shopify/Product/', ''),
+            variantId: productData.variantId,
+            inventoryItemId: productData.inventoryItemId,
             title: product.title,
             sku: product.sku,
             published: publishData.success

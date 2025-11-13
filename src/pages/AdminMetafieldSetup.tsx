@@ -891,16 +891,25 @@ export default function AdminMetafieldSetup() {
       console.log(`✅ Loaded ${shopifyData.total} products from Shopify`);
       
       // Build map of existing products with full metadata
-      const existingProducts = new Map<string, any>();
-      const existingProductsByTitle = new Map<string, any>(); // Fallback for products without SKU
+      const existingProducts = new Map<string, any>(); // Primary: SKU-based
+      const existingProductsByMetafield = new Map<string, any>(); // Secondary: product_code metafield
+      const existingProductsByTitle = new Map<string, any>(); // Last resort: Title-based
       
       shopifyData.products.forEach((p: any) => {
         const variant = p.node.variants?.edges?.[0]?.node;
         const sku = variant?.sku || '';
+        
+        // Extract product_code metafield (roam.product_code)
+        const productCodeMetafield = p.node.metafields?.edges?.find(
+          (m: any) => m.node.namespace === 'roam' && m.node.key === 'product_code'
+        );
+        const productCode = productCodeMetafield?.node.value;
+        
         const productData = {
           id: p.node.id.replace('gid://shopify/Product/', ''),
           title: p.node.title,
           sku,
+          productCode, // Store for debugging and cleanup
           price: variant.price || '0',
           requiresShipping: variant.inventoryItem?.requiresShipping,
           taxable: variant.taxable,
@@ -913,12 +922,17 @@ export default function AdminMetafieldSetup() {
           hasImages: p.node.images?.edges?.length > 0
         };
         
-        // Add to SKU map if SKU exists
+        // Add to SKU map if SKU exists (most reliable)
         if (sku) {
           existingProducts.set(sku, productData);
         }
         
-        // ALWAYS add to title map as fallback
+        // Add to metafield map if product_code exists (reliable unique identifier)
+        if (productCode) {
+          existingProductsByMetafield.set(productCode, productData);
+        }
+        
+        // ALWAYS add to title map as last resort fallback
         existingProductsByTitle.set(p.node.title, productData);
       });
       
@@ -931,16 +945,31 @@ export default function AdminMetafieldSetup() {
       const toImageUpload: ProductUpdate[] = [];
       
       productsToProcess.forEach(roamProduct => {
-        // Try SKU match first, fall back to title match
-        let existing = existingProducts.get(roamProduct.code);
+        // Three-tier fallback strategy for duplicate detection
+        let existing = existingProducts.get(roamProduct.code); // 1. SKU match (most reliable)
+        let matchMethod = 'SKU';
         
         if (!existing) {
-          // Fallback: check by title for products without SKU
-          existing = existingProductsByTitle.get(roamProduct.name);
+          existing = existingProductsByMetafield.get(roamProduct.code); // 2. Metafield match (reliable)
+          matchMethod = 'METAFIELD';
+        }
+        
+        if (!existing) {
+          existing = existingProductsByTitle.get(roamProduct.name); // 3. Title match (unreliable)
+          matchMethod = 'TITLE';
           
           if (existing) {
-            console.log(`⚠️ Found existing product by TITLE (no SKU): ${roamProduct.name} (ID: ${existing.id})`);
+            console.warn(
+              `⚠️ WARNING: Matched "${roamProduct.name}" by TITLE only! ` +
+              `This is unreliable. Product ID: ${existing.id}, SKU: ${existing.sku || 'none'}`
+            );
           }
+        }
+        
+        if (!existing) {
+          console.log(`➕ New product: ${roamProduct.code} - ${roamProduct.name}`);
+        } else {
+          console.log(`✓ Found existing: ${roamProduct.code} via ${matchMethod} (ID: ${existing.id})`);
         }
         
         if (!existing) {
@@ -1297,6 +1326,13 @@ export default function AdminMetafieldSetup() {
       const productsByTitle = new Map<string, any[]>();
       shopifyData.products.forEach((p: any) => {
         const title = p.node.title;
+        
+        // Extract product_code metafield
+        const productCodeMetafield = p.node.metafields?.edges?.find(
+          (m: any) => m.node.namespace === 'roam' && m.node.key === 'product_code'
+        );
+        const hasMetafield = !!productCodeMetafield;
+        
         if (!productsByTitle.has(title)) {
           productsByTitle.set(title, []);
         }
@@ -1306,6 +1342,7 @@ export default function AdminMetafieldSetup() {
           sku: p.node.variants?.edges?.[0]?.node?.sku || '',
           price: p.node.variants?.edges?.[0]?.node?.price || '0',
           hasImage: p.node.images?.edges?.length > 0,
+          hasMetafield, // Prioritize products with product_code metafield
           createdAt: p.node.createdAt
         });
       });
@@ -1314,10 +1351,10 @@ export default function AdminMetafieldSetup() {
       const duplicates: any[] = [];
       productsByTitle.forEach((products, title) => {
         if (products.length > 1) {
-          // Sort: keep the one WITH SKU, price, and image (newest version)
+          // Sort: prioritize (1) has metafield, (2) has SKU, (3) has image
           const sorted = products.sort((a, b) => {
-            const aScore = (a.sku ? 2 : 0) + (a.hasImage ? 1 : 0);
-            const bScore = (b.sku ? 2 : 0) + (b.hasImage ? 1 : 0);
+            const aScore = (a.hasMetafield ? 4 : 0) + (a.sku ? 2 : 0) + (a.hasImage ? 1 : 0);
+            const bScore = (b.hasMetafield ? 4 : 0) + (b.sku ? 2 : 0) + (b.hasImage ? 1 : 0);
             return bScore - aScore; // Higher score first
           });
           
