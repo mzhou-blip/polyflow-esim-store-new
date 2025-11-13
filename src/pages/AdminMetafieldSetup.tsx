@@ -892,26 +892,34 @@ export default function AdminMetafieldSetup() {
       
       // Build map of existing products with full metadata
       const existingProducts = new Map<string, any>();
+      const existingProductsByTitle = new Map<string, any>(); // Fallback for products without SKU
+      
       shopifyData.products.forEach((p: any) => {
         const variant = p.node.variants?.edges?.[0]?.node;
         const sku = variant?.sku || '';
+        const productData = {
+          id: p.node.id.replace('gid://shopify/Product/', ''),
+          title: p.node.title,
+          sku,
+          price: variant.price || '0',
+          requiresShipping: variant.inventoryItem?.requiresShipping,
+          taxable: variant.taxable,
+          inventoryPolicy: variant.inventoryPolicy,
+          variantId: variant.id,
+          metafields: p.node.metafields?.edges?.map((m: any) => ({
+            key: m.node.key,
+            value: m.node.value
+          })) || [],
+          hasImages: p.node.images?.edges?.length > 0
+        };
+        
+        // Add to SKU map if SKU exists
         if (sku) {
-          existingProducts.set(sku, {
-            id: p.node.id.replace('gid://shopify/Product/', ''),
-            title: p.node.title,
-            sku,
-            price: variant.price || '0',
-            requiresShipping: variant.inventoryItem?.requiresShipping,
-            taxable: variant.taxable,
-            inventoryPolicy: variant.inventoryPolicy,
-            variantId: variant.id,
-            metafields: p.node.metafields?.edges?.map((m: any) => ({
-              key: m.node.key,
-              value: m.node.value
-            })) || [],
-            hasImages: p.node.images?.edges?.length > 0
-          });
+          existingProducts.set(sku, productData);
         }
+        
+        // ALWAYS add to title map as fallback
+        existingProductsByTitle.set(p.node.title, productData);
       });
       
       // Phase 2.5: Analyze what actions are needed
@@ -923,7 +931,17 @@ export default function AdminMetafieldSetup() {
       const toImageUpload: ProductUpdate[] = [];
       
       productsToProcess.forEach(roamProduct => {
-        const existing = existingProducts.get(roamProduct.code);
+        // Try SKU match first, fall back to title match
+        let existing = existingProducts.get(roamProduct.code);
+        
+        if (!existing) {
+          // Fallback: check by title for products without SKU
+          existing = existingProductsByTitle.get(roamProduct.name);
+          
+          if (existing) {
+            console.log(`⚠️ Found existing product by TITLE (no SKU): ${roamProduct.name} (ID: ${existing.id})`);
+          }
+        }
         
         if (!existing) {
           // Product doesn't exist - needs creation
@@ -1263,6 +1281,112 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const cleanupDuplicates = async () => {
+    setIsSyncing(true);
+    try {
+      console.log('🧹 Starting duplicate cleanup...');
+      
+      // Load all Shopify products
+      const { data: shopifyData, error: shopifyError } = await supabase.functions.invoke('shopify-list-products', {
+        body: { limit: 250 }
+      });
+      
+      if (shopifyError) throw shopifyError;
+      
+      // Group products by title
+      const productsByTitle = new Map<string, any[]>();
+      shopifyData.products.forEach((p: any) => {
+        const title = p.node.title;
+        if (!productsByTitle.has(title)) {
+          productsByTitle.set(title, []);
+        }
+        productsByTitle.get(title)!.push({
+          id: p.node.id.replace('gid://shopify/Product/', ''),
+          title,
+          sku: p.node.variants?.edges?.[0]?.node?.sku || '',
+          price: p.node.variants?.edges?.[0]?.node?.price || '0',
+          hasImage: p.node.images?.edges?.length > 0,
+          createdAt: p.node.createdAt
+        });
+      });
+      
+      // Find duplicates (products with same title)
+      const duplicates: any[] = [];
+      productsByTitle.forEach((products, title) => {
+        if (products.length > 1) {
+          // Sort: keep the one WITH SKU, price, and image (newest version)
+          const sorted = products.sort((a, b) => {
+            const aScore = (a.sku ? 2 : 0) + (a.hasImage ? 1 : 0);
+            const bScore = (b.sku ? 2 : 0) + (b.hasImage ? 1 : 0);
+            return bScore - aScore; // Higher score first
+          });
+          
+          const keepProduct = sorted[0];
+          const deleteProducts = sorted.slice(1);
+          
+          duplicates.push({
+            title,
+            keep: keepProduct,
+            delete: deleteProducts
+          });
+        }
+      });
+      
+      if (duplicates.length === 0) {
+        console.log('✅ No duplicates found!');
+        toast.success('No duplicate products found');
+        return;
+      }
+      
+      console.log(`🔍 Found ${duplicates.length} duplicate product groups`);
+      console.log('Duplicates:', duplicates);
+      
+      // Ask for confirmation
+      const confirmDelete = window.confirm(
+        `Found ${duplicates.length} duplicate product groups.\n\n` +
+        `This will DELETE ${duplicates.reduce((sum, d) => sum + d.delete.length, 0)} old products.\n\n` +
+        `The products WITH SKU and images will be kept.\n\n` +
+        `Continue with cleanup?`
+      );
+      
+      if (!confirmDelete) {
+        console.log('❌ Cleanup cancelled by user');
+        return;
+      }
+      
+      // Delete duplicates one by one
+      let deleted = 0;
+      for (const dup of duplicates) {
+        for (const product of dup.delete) {
+          console.log(`🗑️ Deleting duplicate: ${product.title} (ID: ${product.id})`);
+          
+          const { error } = await supabase.functions.invoke('shopify-delete-product', {
+            body: { productId: product.id }
+          });
+          
+          if (error) {
+            console.error(`Failed to delete product ${product.id}:`, error);
+          } else {
+            deleted++;
+            console.log(`✅ Deleted product ${product.id}`);
+          }
+          
+          // Rate limiting
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      }
+      
+      console.log(`✅ Cleanup complete! Deleted ${deleted} duplicate products`);
+      toast.success(`Deleted ${deleted} duplicate products`);
+      
+    } catch (error) {
+      console.error('Cleanup error:', error);
+      toast.error('Failed to clean up duplicates');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-bold mb-6">Shopify Metafield Setup</h1>
@@ -1538,6 +1662,23 @@ export default function AdminMetafieldSetup() {
               ) : (
                 <>
                   🔄 Full Sync (Batch Optimized)
+                </>
+              )}
+            </Button>
+            
+            <Button 
+              onClick={cleanupDuplicates} 
+              disabled={isSyncing}
+              variant="destructive"
+            >
+              {isSyncing ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Cleaning up...
+                </>
+              ) : (
+                <>
+                  🧹 Clean Up Duplicates
                 </>
               )}
             </Button>
