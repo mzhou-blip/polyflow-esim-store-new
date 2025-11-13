@@ -60,6 +60,21 @@ const PRODUCT_SET_MUTATION = `
   }
 `;
 
+const INVENTORY_ITEM_UPDATE_MUTATION = `
+  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemUpdateInput!) {
+    inventoryItemUpdate(id: $id, input: $input) {
+      inventoryItem {
+        id
+        requiresShipping
+        tracked
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
 
 const PUBLISH_TO_CHANNEL_MUTATION = `
   mutation PublishToCurrentChannel($id: ID!) {
@@ -108,7 +123,6 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
             ],
             price: product.price,
             sku: product.sku,
-            requiresShipping: false,
             taxable: false
           }
         ],
@@ -186,6 +200,63 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
       step: 'product_set'
     };
   }
+}
+
+async function fixInventoryItem(
+  inventoryItemId: string,
+  SHOPIFY_STORE_DOMAIN: string,
+  SHOPIFY_ADMIN_TOKEN: string,
+  SHOPIFY_API_VERSION: string
+) {
+  console.log(`🔧 Setting requiresShipping=false for ${inventoryItemId}...`);
+  
+  const variables = {
+    id: inventoryItemId,
+    input: {
+      requiresShipping: false,
+      tracked: false
+    }
+  };
+  
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ 
+        query: INVENTORY_ITEM_UPDATE_MUTATION, 
+        variables 
+      })
+    }
+  );
+  
+  if (!response.ok) {
+    console.error(`❌ Failed to update inventory item: HTTP ${response.status}`);
+    return { success: false, error: `HTTP ${response.status}` };
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    console.error('❌ GraphQL errors:', JSON.stringify(data.errors, null, 2));
+    return { success: false, error: JSON.stringify(data.errors) };
+  }
+  
+  if (data.data.inventoryItemUpdate.userErrors.length > 0) {
+    const errors = data.data.inventoryItemUpdate.userErrors;
+    console.error('❌ User errors:', JSON.stringify(errors, null, 2));
+    return {
+      success: false,
+      error: errors.map((e: any) => `${e.field}: ${e.message}`).join(', ')
+    };
+  }
+  
+  const result = data.data.inventoryItemUpdate.inventoryItem;
+  console.log(`✅ Inventory updated! requiresShipping: ${result.requiresShipping}, tracked: ${result.tracked}`);
+  return { success: true };
 }
 
 async function publishToOnlineStore(
@@ -275,8 +346,8 @@ serve(async (req) => {
         try {
           console.log(`\n📦 Processing: ${product.title}`);
           
-          // PHASE 1: Create product atomically (product + variant + metafields + requiresShipping)
-          console.log('  📝 Step 1/2: Creating product with productSet...');
+          // PHASE 1: Create product atomically (product + variant + metafields)
+          console.log('  📝 Step 1/3: Creating product with productSet...');
           const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
           
           if (!productData.success) {
@@ -290,10 +361,9 @@ serve(async (req) => {
           console.log(`  ✅ Product created: ${productData.productId}`);
           console.log(`     - SKU: ${productData.sku}`);
           console.log(`     - Price: $${productData.price}`);
-          console.log(`     - Requires Shipping: ${productData.requiresShipping}`);
           
           // PHASE 2: Publish to Online Store
-          console.log('  📢 Step 2/2: Publishing to Online Store...');
+          console.log('  📢 Step 2/3: Publishing to Online Store...');
           const publishData = await publishToOnlineStore(
             productData.productId,
             SHOPIFY_STORE_DOMAIN!,
@@ -307,6 +377,21 @@ serve(async (req) => {
             console.log(`  ✅ Published to Online Store`);
           }
           
+          // PHASE 3: Fix inventory item (requiresShipping = false)
+          console.log('  🔧 Step 3/3: Setting requiresShipping=false...');
+          const fixData = await fixInventoryItem(
+            productData.inventoryItemId,
+            SHOPIFY_STORE_DOMAIN!,
+            SHOPIFY_ADMIN_TOKEN!,
+            SHOPIFY_API_VERSION
+          );
+          
+          if (!fixData.success) {
+            console.warn(`  ⚠️ Could not update requiresShipping: ${fixData.error}`);
+          } else {
+            console.log(`  ✅ Inventory settings updated`);
+          }
+          
           return {
             success: true,
             productId: productData.productId.replace('gid://shopify/Product/', ''),
@@ -315,8 +400,8 @@ serve(async (req) => {
             title: product.title,
             sku: product.sku,
             price: productData.price,
-            requiresShipping: productData.requiresShipping,
-            published: publishData.success
+            published: publishData.success,
+            requiresShippingFixed: fixData.success
           };
           
         } catch (error) {
