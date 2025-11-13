@@ -76,36 +76,6 @@ const INVENTORY_ITEM_UPDATE_MUTATION = `
   }
 `;
 
-// GraphQL query to get publication ID for Online Store
-const GET_PUBLICATIONS_QUERY = `
-  query GetPublications {
-    publications(first: 10) {
-      edges {
-        node {
-          id
-          name
-        }
-      }
-    }
-  }
-`;
-
-// GraphQL mutation to publish product to specific publication
-const PUBLISH_TO_PUBLICATION_MUTATION = `
-  mutation PublishProduct($id: ID!, $input: [PublicationInput!]!) {
-    publishablePublish(id: $id, input: $input) {
-      publishable {
-        availablePublicationsCount {
-          count
-        }
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
 
 async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
   try {
@@ -272,104 +242,6 @@ async function fixInventoryItem(
   return { success: true };
 }
 
-async function publishToOnlineStore(
-  productId: string, 
-  SHOPIFY_STORE_DOMAIN: string, 
-  SHOPIFY_ADMIN_TOKEN: string, 
-  SHOPIFY_API_VERSION: string
-) {
-  console.log(`📢 Publishing product ${productId} to Online Store...`);
-  
-  // Phase 1: Get the Online Store publication ID
-  console.log('  🔍 Looking up Online Store publication ID...');
-  const publicationsResponse = await fetch(
-    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ query: GET_PUBLICATIONS_QUERY })
-    }
-  );
-  
-  if (!publicationsResponse.ok) {
-    console.error(`❌ Failed to get publications: HTTP ${publicationsResponse.status}`);
-    return { success: false, error: `HTTP ${publicationsResponse.status}` };
-  }
-  
-  const publicationsData = await publicationsResponse.json();
-  
-  if (publicationsData.errors) {
-    console.error('❌ GraphQL errors:', JSON.stringify(publicationsData.errors, null, 2));
-    return { success: false, error: JSON.stringify(publicationsData.errors) };
-  }
-  
-  // Find the "Online Store" publication
-  const publications = publicationsData.data.publications.edges;
-  const onlineStore = publications.find((pub: any) => 
-    pub.node.name.toLowerCase().includes('online store')
-  );
-  
-  if (!onlineStore) {
-    console.error('❌ Online Store publication not found');
-    return { success: false, error: 'Online Store publication not found' };
-  }
-  
-  const publicationId = onlineStore.node.id;
-  console.log(`  ✅ Found Online Store: ${publicationId}`);
-  
-  // Phase 2: Publish to the Online Store publication
-  console.log('  📤 Publishing to Online Store...');
-  const variables = {
-    id: productId,
-    input: [
-      {
-        publicationId: publicationId
-      }
-    ]
-  };
-  
-  const response = await fetch(
-    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ 
-        query: PUBLISH_TO_PUBLICATION_MUTATION, 
-        variables 
-      })
-    }
-  );
-  
-  if (!response.ok) {
-    console.error(`❌ Failed to publish: HTTP ${response.status}`);
-    return { success: false, error: `HTTP ${response.status}` };
-  }
-  
-  const data = await response.json();
-  
-  if (data.errors) {
-    console.error('❌ GraphQL errors:', JSON.stringify(data.errors, null, 2));
-    return { success: false, error: JSON.stringify(data.errors) };
-  }
-  
-  if (data.data.publishablePublish.userErrors.length > 0) {
-    const errors = data.data.publishablePublish.userErrors;
-    console.error('❌ User errors:', JSON.stringify(errors, null, 2));
-    return {
-      success: false,
-      error: errors.map((e: any) => `${e.field}: ${e.message}`).join(', ')
-    };
-  }
-  
-  console.log(`✅ Published to Online Store`);
-  return { success: true };
-}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -423,23 +295,8 @@ serve(async (req) => {
           console.log(`     - SKU: ${productData.sku}`);
           console.log(`     - Price: $${productData.price}`);
           
-          // PHASE 2: Publish to Online Store
-          console.log('  📢 Step 2/3: Publishing to Online Store...');
-          const publishData = await publishToOnlineStore(
-            productData.productId,
-            SHOPIFY_STORE_DOMAIN!,
-            SHOPIFY_ADMIN_TOKEN!,
-            SHOPIFY_API_VERSION
-          );
-          
-          if (!publishData.success) {
-            console.warn(`  ⚠️ Product created but not published: ${product.title}`);
-          } else {
-            console.log(`  ✅ Published to Online Store`);
-          }
-          
-          // PHASE 3: Fix inventory item (requiresShipping = false)
-          console.log('  🔧 Step 3/3: Setting requiresShipping=false...');
+          // PHASE 2: Fix inventory item (requiresShipping = false)
+          console.log('  🔧 Step 2/2: Setting requiresShipping=false...');
           const fixData = await fixInventoryItem(
             productData.inventoryItemId,
             SHOPIFY_STORE_DOMAIN!,
@@ -461,7 +318,6 @@ serve(async (req) => {
             title: product.title,
             sku: product.sku,
             price: productData.price,
-            published: publishData.success,
             requiresShippingFixed: fixData.success
           };
           
