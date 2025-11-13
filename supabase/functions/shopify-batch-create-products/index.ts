@@ -22,27 +22,33 @@ interface ProductToCreate {
   tags: string[];
 }
 
-const CREATE_PRODUCT_MUTATION = `
-  mutation CreateProduct($input: ProductInput!) {
-    productCreate(input: $input) {
+const PRODUCT_SET_MUTATION = `
+  mutation productSet($input: ProductSetInput!) {
+    productSet(input: $input) {
       product {
         id
         title
         handle
+        vendor
+        productType
+        status
         variants(first: 1) {
-          edges {
-            node {
+          nodes {
+            id
+            sku
+            price
+            inventoryItem {
               id
-              sku
-              price
-              taxable
-              inventoryPolicy
-              inventoryItem {
-                id
-                requiresShipping
-                tracked
-              }
+              requiresShipping
             }
+          }
+        }
+        metafields(first: 20) {
+          nodes {
+            id
+            namespace
+            key
+            value
           }
         }
       }
@@ -54,34 +60,6 @@ const CREATE_PRODUCT_MUTATION = `
   }
 `;
 
-const CREATE_VARIANTS_MUTATION = `
-  mutation ProductVariantsBulkCreate($productId: ID!, $strategy: ProductVariantsBulkCreateStrategy, $variants: [ProductVariantsBulkInput!]!) {
-    productVariantsBulkCreate(
-      productId: $productId,
-      strategy: $strategy,
-      variants: $variants
-    ) {
-      product { id }
-      productVariants { 
-        id 
-        title 
-        price
-        sku
-        taxable
-        inventoryPolicy
-        inventoryItem {
-          id
-          requiresShipping
-          tracked
-        }
-      }
-      userErrors {
-        field
-        message
-      }
-    }
-  }
-`;
 
 const PUBLISH_TO_CHANNEL_MUTATION = `
   mutation PublishToCurrentChannel($id: ID!) {
@@ -102,77 +80,112 @@ const PUBLISH_TO_CHANNEL_MUTATION = `
 `;
 
 async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
-  const metafields = product.metafields.map(m => ({
-    namespace: m.namespace,
-    key: m.key,
-    value: m.value,
-    type: m.type
-  }));
-  
-  const variables = {
-    input: {
-      title: product.title,
-      vendor: 'Roam eSIM',
-      productType: 'eSIM',
-      status: 'ACTIVE',
-      tags: product.tags,
-      metafields,
-      variants: [{
-        price: product.price,
-        sku: product.sku,
-        inventoryPolicy: 'CONTINUE',
-        taxable: false,
-        inventoryItem: {
-          tracked: false
-        }
-      }]
+  try {
+    console.log(`  📝 Creating product with productSet: ${product.title}`);
+    
+    const variables = {
+      input: {
+        title: product.title,
+        descriptionHtml: `<p>${product.title} - Digital eSIM delivered instantly via email</p>`,
+        productType: 'eSIM',
+        vendor: 'Roam eSIM',
+        status: 'ACTIVE',
+        productOptions: [
+          {
+            name: 'Plan',
+            values: [
+              { name: 'Standard' }
+            ]
+          }
+        ],
+        variants: [
+          {
+            optionValues: [
+              {
+                optionName: 'Plan',
+                name: 'Standard'
+              }
+            ],
+            price: product.price,
+            sku: product.sku,
+            requiresShipping: false,
+            taxable: false
+          }
+        ],
+        metafields: product.metafields.map(m => ({
+          namespace: m.namespace,
+          key: m.key,
+          value: m.value,
+          type: m.type
+        }))
+      }
+    };
+
+    const response = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+        },
+        body: JSON.stringify({ 
+          query: PRODUCT_SET_MUTATION, 
+          variables 
+        })
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
-  };
-  
-  const response = await fetch(
-    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ 
-        query: CREATE_PRODUCT_MUTATION, 
-        variables 
-      })
+
+    const data = await response.json();
+    
+    if (data.errors) {
+      return {
+        success: false,
+        error: `GraphQL errors: ${JSON.stringify(data.errors)}`,
+        step: 'product_set'
+      };
     }
-  );
-  
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  
-  const data = await response.json();
-  
-  if (data.errors) {
-    console.error('GraphQL errors:', JSON.stringify(data.errors, null, 2));
-    throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
-  }
-  
-  if (data.data.productCreate.userErrors.length > 0) {
-    console.error('User errors:', JSON.stringify(data.data.productCreate.userErrors, null, 2));
+
+    if (data.data.productSet.userErrors.length > 0) {
+      return {
+        success: false,
+        error: data.data.productSet.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
+        step: 'product_set'
+      };
+    }
+
+    const createdProduct = data.data.productSet.product;
+    const variant = createdProduct.variants.nodes[0];
+    
+    console.log(`  ✅ Product created atomically!`);
+    console.log(`     - Product ID: ${createdProduct.id}`);
+    console.log(`     - Variant ID: ${variant.id}`);
+    console.log(`     - SKU: ${variant.sku}`);
+    console.log(`     - Price: $${variant.price}`);
+    console.log(`     - Requires Shipping: ${variant.inventoryItem.requiresShipping}`);
+
+    return {
+      success: true,
+      productId: createdProduct.id,
+      variantId: variant.id,
+      inventoryItemId: variant.inventoryItem.id,
+      sku: variant.sku,
+      price: variant.price,
+      requiresShipping: variant.inventoryItem.requiresShipping
+    };
+
+  } catch (error) {
+    console.error(`  ❌ Error in productSet:`, error);
     return {
       success: false,
-      error: data.data.productCreate.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
-      step: 'product_creation'
+      error: error instanceof Error ? error.message : 'Unknown error',
+      step: 'product_set'
     };
   }
-  
-  const createdProduct = data.data.productCreate.product;
-  const variant = createdProduct.variants?.edges?.[0]?.node;
-  
-  return {
-    success: true,
-    productId: createdProduct.id,
-    variantId: variant?.id,
-    inventoryItemId: variant?.inventoryItem?.id
-  };
 }
 
 async function publishToOnlineStore(
@@ -260,8 +273,12 @@ serve(async (req) => {
       
       const batchPromises = batch.map(async (product) => {
         try {
-          // STEP 1: Create product with variant (atomic operation)
+          console.log(`\n📦 Processing: ${product.title}`);
+          
+          // PHASE 1: Create product atomically (product + variant + metafields + requiresShipping)
+          console.log('  📝 Step 1/2: Creating product with productSet...');
           const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
+          
           if (!productData.success) {
             return {
               ...productData,
@@ -270,7 +287,13 @@ serve(async (req) => {
             };
           }
           
-          // STEP 2: Publish to Online Store
+          console.log(`  ✅ Product created: ${productData.productId}`);
+          console.log(`     - SKU: ${productData.sku}`);
+          console.log(`     - Price: $${productData.price}`);
+          console.log(`     - Requires Shipping: ${productData.requiresShipping}`);
+          
+          // PHASE 2: Publish to Online Store
+          console.log('  📢 Step 2/2: Publishing to Online Store...');
           const publishData = await publishToOnlineStore(
             productData.productId,
             SHOPIFY_STORE_DOMAIN!,
@@ -279,8 +302,9 @@ serve(async (req) => {
           );
           
           if (!publishData.success) {
-            console.warn(`⚠️ Product created but not published: ${product.title}`);
-            // Don't fail - product exists, just not visible yet
+            console.warn(`  ⚠️ Product created but not published: ${product.title}`);
+          } else {
+            console.log(`  ✅ Published to Online Store`);
           }
           
           return {
@@ -290,10 +314,13 @@ serve(async (req) => {
             inventoryItemId: productData.inventoryItemId,
             title: product.title,
             sku: product.sku,
+            price: productData.price,
+            requiresShipping: productData.requiresShipping,
             published: publishData.success
           };
+          
         } catch (error) {
-          console.error(`❌ Failed: ${product.title}:`, error);
+          console.error(`  ❌ Failed: ${product.title}:`, error);
           return {
             success: false,
             title: product.title,
