@@ -901,7 +901,7 @@ export default function AdminMetafieldSetup() {
             title: p.node.title,
             sku,
             price: variant.price || '0',
-            requiresShipping: variant.requiresShipping,
+            requiresShipping: variant.inventoryItem?.requiresShipping,
             taxable: variant.taxable,
             inventoryPolicy: variant.inventoryPolicy,
             variantId: variant.id,

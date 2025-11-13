@@ -51,9 +51,13 @@ const CREATE_VARIANTS_MUTATION = `
         title 
         price
         sku
-        requiresShipping
         taxable
         inventoryPolicy
+        inventoryItem {
+          id
+          requiresShipping
+          tracked
+        }
       }
       userErrors {
         field
@@ -154,8 +158,7 @@ async function createVariant(productId: string, sku: string, price: string, SHOP
         tracked: false
       },
       inventoryPolicy: 'CONTINUE',
-      taxable: false,
-      requiresShipping: false
+      taxable: false
     }]
   };
   
@@ -202,16 +205,16 @@ async function createVariant(productId: string, sku: string, price: string, SHOP
       id: variant.id,
       sku: variant.sku,
       price: variant.price,
-      requiresShipping: variant.requiresShipping,
+      requiresShipping: variant.inventoryItem?.requiresShipping,
+      tracked: variant.inventoryItem?.tracked,
       taxable: variant.taxable,
       inventoryPolicy: variant.inventoryPolicy
     });
     
-    // VALIDATE
+    // VALIDATE (requiresShipping will be set in Phase 4.5)
     const issues = [];
     if (variant.sku !== sku) issues.push(`SKU mismatch: expected ${sku}, got ${variant.sku}`);
     if (variant.price !== price) issues.push(`Price mismatch: expected ${price}, got ${variant.price}`);
-    if (variant.requiresShipping !== false) issues.push(`requiresShipping should be false, got ${variant.requiresShipping}`);
     if (variant.taxable !== false) issues.push(`taxable should be false, got ${variant.taxable}`);
     
     if (issues.length > 0) {

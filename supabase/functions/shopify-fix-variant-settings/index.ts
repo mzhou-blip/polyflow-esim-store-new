@@ -21,9 +21,29 @@ const FIX_VARIANT_MUTATION = `
       productVariant {
         id
         sku
-        requiresShipping
         taxable
         inventoryPolicy
+        inventoryItem {
+          id
+          requiresShipping
+          tracked
+        }
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const INVENTORY_ITEM_UPDATE_MUTATION = `
+  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemUpdateInput!) {
+    inventoryItemUpdate(id: $id, input: $input) {
+      inventoryItem {
+        id
+        requiresShipping
+        tracked
       }
       userErrors {
         field
@@ -76,17 +96,16 @@ serve(async (req) => {
     // Process variants individually (not in batch due to different IDs)
     for (const variant of variants) {
       try {
-        // Fix variant settings
-        const variables = {
+        // Step 1: Update variant settings (taxable, inventoryPolicy)
+        const variantVariables = {
           id: variant.variantId,
           input: {
-            requiresShipping: false,
             taxable: false,
             inventoryPolicy: 'CONTINUE'
           }
         };
         
-        const response = await fetch(
+        const variantResponse = await fetch(
           `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
           {
             method: 'POST',
@@ -96,29 +115,81 @@ serve(async (req) => {
             },
             body: JSON.stringify({ 
               query: FIX_VARIANT_MUTATION, 
-              variables 
+              variables: variantVariables 
             })
           }
         );
         
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        if (!variantResponse.ok) {
+          throw new Error(`HTTP ${variantResponse.status}`);
         }
         
-        const data = await response.json();
+        const variantData = await variantResponse.json();
         
-        if (data.errors) {
-          throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+        if (variantData.errors) {
+          throw new Error(`GraphQL errors: ${JSON.stringify(variantData.errors)}`);
         }
         
-        if (data.data.productVariantUpdate.userErrors.length > 0) {
-          throw new Error(data.data.productVariantUpdate.userErrors.map((e: any) => e.message).join(', '));
+        if (variantData.data.productVariantUpdate.userErrors.length > 0) {
+          throw new Error(variantData.data.productVariantUpdate.userErrors.map((e: any) => e.message).join(', '));
         }
         
-        const fixed = data.data.productVariantUpdate.productVariant;
-        console.log(`✅ Fixed variant ${variant.sku}:`, {
-          requiresShipping: fixed.requiresShipping,
-          taxable: fixed.taxable
+        const updatedVariant = variantData.data.productVariantUpdate.productVariant;
+        console.log(`✅ Step 1: Updated variant ${variant.sku}:`, {
+          taxable: updatedVariant.taxable,
+          inventoryPolicy: updatedVariant.inventoryPolicy
+        });
+
+        // Step 2: Update inventory item settings (requiresShipping, tracked)
+        const inventoryItemId = updatedVariant.inventoryItem.id;
+        const inventoryVariables = {
+          id: inventoryItemId,
+          input: {
+            requiresShipping: false,
+            tracked: false
+          }
+        };
+
+        const inventoryResponse = await fetch(
+          `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+            },
+            body: JSON.stringify({ 
+              query: INVENTORY_ITEM_UPDATE_MUTATION, 
+              variables: inventoryVariables 
+            })
+          }
+        );
+
+        if (!inventoryResponse.ok) {
+          throw new Error(`Inventory HTTP ${inventoryResponse.status}`);
+        }
+
+        const inventoryData = await inventoryResponse.json();
+
+        if (inventoryData.errors) {
+          throw new Error(`Inventory GraphQL errors: ${JSON.stringify(inventoryData.errors)}`);
+        }
+
+        if (inventoryData.data.inventoryItemUpdate.userErrors.length > 0) {
+          throw new Error(inventoryData.data.inventoryItemUpdate.userErrors.map((e: any) => e.message).join(', '));
+        }
+
+        const updatedInventory = inventoryData.data.inventoryItemUpdate.inventoryItem;
+        console.log(`✅ Step 2: Updated inventory item for ${variant.sku}:`, {
+          requiresShipping: updatedInventory.requiresShipping,
+          tracked: updatedInventory.tracked
+        });
+
+        console.log(`✅ Complete fix for variant ${variant.sku}:`, {
+          taxable: updatedVariant.taxable,
+          inventoryPolicy: updatedVariant.inventoryPolicy,
+          requiresShipping: updatedInventory.requiresShipping,
+          tracked: updatedInventory.tracked
         });
         
         // Also publish the product to ensure it's in sales channel
