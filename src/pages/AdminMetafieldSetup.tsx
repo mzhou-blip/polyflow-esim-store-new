@@ -110,6 +110,10 @@ export default function AdminMetafieldSetup() {
     toImageUpload: 0
   });
   
+  // Batch sync states
+  const [currentBatchOffset, setCurrentBatchOffset] = useState(0);
+  const [totalProductCount, setTotalProductCount] = useState(0);
+  
   // Unfulfilled orders states
   const [unfulfilledOrders, setUnfulfilledOrders] = useState<any[]>([]);
   const [isLoadingUnfulfilled, setIsLoadingUnfulfilled] = useState(false);
@@ -900,14 +904,14 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const fullSync = async (testMode = false) => {
+  const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number) => {
     setIsSyncing(true);
     const syncStartTime = Date.now();
     setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
     
     try {
       // Phase 1: Load ALL Roam Products
-      console.log(`🚀 ${testMode ? '🧪 TEST MODE: ' : ''}Phase 1: Loading products from Roam API...`);
+      console.log(`🚀 ${testMode ? '🧪 TEST MODE: ' : ''}${batchOffset !== undefined ? `📦 BATCH MODE (${batchOffset + 1}-${batchOffset + (batchSize || 50)}): ` : ''}Phase 1: Loading products from Roam API...`);
       const { data: roamData, error: roamError } = await supabase.functions.invoke('roam-list-products');
       
       if (roamError) throw roamError;
@@ -915,10 +919,17 @@ export default function AdminMetafieldSetup() {
       
       const allRoamProducts: JsonProduct[] = roamData.data.products;
       
-      // Limit to 10 products if in test mode
-      const productsToProcess = testMode 
-        ? allRoamProducts.slice(0, 10) 
-        : allRoamProducts;
+      // Store total count for batch navigation
+      if (batchOffset === undefined && !testMode) {
+        setTotalProductCount(allRoamProducts.length);
+      }
+      
+      // Select products based on mode
+      const productsToProcess = batchOffset !== undefined && batchSize !== undefined
+        ? allRoamProducts.slice(batchOffset, batchOffset + batchSize)
+        : testMode 
+          ? allRoamProducts.slice(0, 10) 
+          : allRoamProducts;
       
       console.log(`✅ ${testMode ? '🧪 TEST MODE: ' : ''}Processing ${productsToProcess.length} products from Roam API`);
       setJsonData(productsToProcess);
@@ -1355,6 +1366,49 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const syncNextBatch = async () => {
+    const BATCH_SIZE = 50;
+    
+    // First, get total product count if we don't have it
+    if (totalProductCount === 0) {
+      const { data: roamData, error } = await supabase.functions.invoke('roam-list-products');
+      if (error || !roamData.success) {
+        toast.error('Failed to load product count');
+        return;
+      }
+      const total = roamData.data.products.length;
+      setTotalProductCount(total);
+    }
+    
+    // Check if we've processed all products
+    if (currentBatchOffset >= totalProductCount && totalProductCount > 0) {
+      toast.info('All products synced!', {
+        description: `Completed ${totalProductCount} products. Resetting to start.`
+      });
+      setCurrentBatchOffset(0);
+      return;
+    }
+    
+    try {
+      await fullSync(false, currentBatchOffset, BATCH_SIZE);
+      
+      // Move to next batch
+      const nextOffset = currentBatchOffset + BATCH_SIZE;
+      setCurrentBatchOffset(nextOffset);
+      
+      const remaining = Math.max(0, totalProductCount - nextOffset);
+      
+      toast.success(`Batch complete! 🎉`, {
+        description: `Processed products ${currentBatchOffset + 1}-${Math.min(currentBatchOffset + BATCH_SIZE, totalProductCount)}. ${remaining > 0 ? `${remaining} remaining` : 'All done!'}`
+      });
+      
+    } catch (error) {
+      toast.error('Batch sync failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  };
+
   const cleanupDuplicates = async () => {
     setIsSyncing(true);
     try {
@@ -1731,12 +1785,49 @@ export default function AdminMetafieldSetup() {
             </Button>
             
             <Button 
+              onClick={syncNextBatch} 
+              disabled={isSyncing || isPublishing}
+              variant="outline"
+              className="border-blue-500 text-blue-600 hover:bg-blue-50"
+            >
+              {isSyncing && currentBatchOffset > 0 && !isTestMode ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Batch {Math.floor(currentBatchOffset / 50) + 1}: Phase {syncProgress.phase}/6...
+                </>
+              ) : (
+                <>
+                  📦 Sync Next Batch (50)
+                  {totalProductCount > 0 && (
+                    <span className="ml-2 text-xs bg-blue-500/10 px-2 py-0.5 rounded">
+                      {currentBatchOffset}/{totalProductCount}
+                    </span>
+                  )}
+                </>
+              )}
+            </Button>
+            
+            {currentBatchOffset > 0 && (
+              <Button 
+                onClick={() => {
+                  setCurrentBatchOffset(0);
+                  toast.info('Batch counter reset to start');
+                }} 
+                disabled={isSyncing || isPublishing}
+                variant="ghost"
+                size="sm"
+              >
+                Reset Batch
+              </Button>
+            )}
+            
+            <Button 
               onClick={() => fullSync(false)} 
               disabled={isSyncing || isPublishing}
               variant="default"
               className="bg-primary"
             >
-              {isSyncing && !isTestMode ? (
+              {isSyncing && !isTestMode && currentBatchOffset === 0 ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Phase {syncProgress.phase}/6: {syncProgress.phaseName}...
@@ -1797,6 +1888,11 @@ export default function AdminMetafieldSetup() {
           
           {isSyncing && syncProgress.phase > 0 && (
             <div className="space-y-2 mt-4 p-4 bg-background rounded-lg border">
+              {currentBatchOffset > 0 && !isTestMode && (
+                <div className="text-sm font-medium text-blue-600 mb-2">
+                  📦 Batch Mode: Processing products {currentBatchOffset + 1}-{Math.min(currentBatchOffset + 50, totalProductCount)} of {totalProductCount}
+                </div>
+              )}
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">Phase {syncProgress.phase}/5: {syncProgress.phaseName}</span>
                 {syncProgress.total > 0 && (
