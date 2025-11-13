@@ -932,11 +932,8 @@ export default function AdminMetafieldSetup() {
           const priceChanged = hasPriceChange(existing.price, roamProduct.retailPrice);
           const needsImages = needsImageUpload(existing.hasImages);
           
-          // Check variant settings
-          const variantIssues = 
-            existing.requiresShipping === true || 
-            existing.taxable === true ||
-            existing.inventoryPolicy !== 'CONTINUE';
+          // Check variant settings (reading from InventoryItem)
+          const variantIssues = existing.requiresShipping === true;
           
           const productUpdate: ProductUpdate = {
             id: existing.id,
@@ -1114,17 +1111,18 @@ export default function AdminMetafieldSetup() {
           const variant = p.node.variants?.edges?.[0]?.node;
           const sku = variant?.sku || '';
           if (sku) {
-      shopifyProducts.set(sku, {
-        id: p.node.id.replace('gid://shopify/Product/', ''),
-        title: p.node.title,
-        sku,
-        price: variant.price,
-        hasImages: p.node.images?.edges?.length > 0,
-        metafields: p.node.metafields?.edges?.map((m: any) => ({
-          key: m.node.key,
-          value: m.node.value
-        })) || []
-      });
+            shopifyProducts.set(sku, {
+              id: p.node.id.replace('gid://shopify/Product/', ''),
+              title: p.node.title,
+              sku,
+              price: variant.price,
+              requiresShipping: variant.inventoryItem?.requiresShipping,
+              hasImages: p.node.images?.edges?.length > 0,
+              metafields: p.node.metafields?.edges?.map((m: any) => ({
+                key: m.node.key,
+                value: m.node.value
+              })) || []
+            });
           }
         });
         
@@ -1171,8 +1169,10 @@ export default function AdminMetafieldSetup() {
             issues.push(`${roamProduct.code}: Price mismatch (expected: ${expectedPrice}, got: ${shopifyProduct.price})`);
           }
           
-    // Note: Variant settings (requiresShipping, taxable, inventoryPolicy) 
-    // are verified during the fix phase but not available in list query
+          // Validate Variant Settings (reading from InventoryItem)
+          if (shopifyProduct.requiresShipping === true) {
+            issues.push(`${roamProduct.code}: Still marked as physical product (requiresShipping: true)`);
+          }
           
           // Validate Images
           if (!shopifyProduct.hasImages) {

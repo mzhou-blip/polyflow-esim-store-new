@@ -41,6 +41,11 @@ serve(async (req) => {
                     sku
                     price
                     availableForSale
+                    inventoryItem {
+                      id
+                      requiresShipping
+                      tracked
+                    }
                   }
                 }
               }
