@@ -76,15 +76,28 @@ const INVENTORY_ITEM_UPDATE_MUTATION = `
   }
 `;
 
-const PUBLISH_TO_CHANNEL_MUTATION = `
-  mutation PublishToCurrentChannel($id: ID!) {
-    publishablePublishToCurrentChannel(id: $id) {
-      publishable {
-        availablePublicationCount
-        publicationCount
+// GraphQL query to get publication ID for Online Store
+const GET_PUBLICATIONS_QUERY = `
+  query GetPublications {
+    publications(first: 10) {
+      edges {
+        node {
+          id
+          name
+        }
       }
-      shop {
-        publicationCount
+    }
+  }
+`;
+
+// GraphQL mutation to publish product to specific publication
+const PUBLISH_TO_PUBLICATION_MUTATION = `
+  mutation PublishProduct($id: ID!, $input: [PublicationInput!]!) {
+    publishablePublish(id: $id, input: $input) {
+      publishable {
+        availablePublicationsCount {
+          count
+        }
       }
       userErrors {
         field
@@ -267,7 +280,56 @@ async function publishToOnlineStore(
 ) {
   console.log(`📢 Publishing product ${productId} to Online Store...`);
   
-  const variables = { id: productId };
+  // Phase 1: Get the Online Store publication ID
+  console.log('  🔍 Looking up Online Store publication ID...');
+  const publicationsResponse = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ query: GET_PUBLICATIONS_QUERY })
+    }
+  );
+  
+  if (!publicationsResponse.ok) {
+    console.error(`❌ Failed to get publications: HTTP ${publicationsResponse.status}`);
+    return { success: false, error: `HTTP ${publicationsResponse.status}` };
+  }
+  
+  const publicationsData = await publicationsResponse.json();
+  
+  if (publicationsData.errors) {
+    console.error('❌ GraphQL errors:', JSON.stringify(publicationsData.errors, null, 2));
+    return { success: false, error: JSON.stringify(publicationsData.errors) };
+  }
+  
+  // Find the "Online Store" publication
+  const publications = publicationsData.data.publications.edges;
+  const onlineStore = publications.find((pub: any) => 
+    pub.node.name.toLowerCase().includes('online store')
+  );
+  
+  if (!onlineStore) {
+    console.error('❌ Online Store publication not found');
+    return { success: false, error: 'Online Store publication not found' };
+  }
+  
+  const publicationId = onlineStore.node.id;
+  console.log(`  ✅ Found Online Store: ${publicationId}`);
+  
+  // Phase 2: Publish to the Online Store publication
+  console.log('  📤 Publishing to Online Store...');
+  const variables = {
+    id: productId,
+    input: [
+      {
+        publicationId: publicationId
+      }
+    ]
+  };
   
   const response = await fetch(
     `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
@@ -278,7 +340,7 @@ async function publishToOnlineStore(
         'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
       },
       body: JSON.stringify({ 
-        query: PUBLISH_TO_CHANNEL_MUTATION, 
+        query: PUBLISH_TO_PUBLICATION_MUTATION, 
         variables 
       })
     }
@@ -296,8 +358,8 @@ async function publishToOnlineStore(
     return { success: false, error: JSON.stringify(data.errors) };
   }
   
-  if (data.data.publishablePublishToCurrentChannel.userErrors.length > 0) {
-    const errors = data.data.publishablePublishToCurrentChannel.userErrors;
+  if (data.data.publishablePublish.userErrors.length > 0) {
+    const errors = data.data.publishablePublish.userErrors;
     console.error('❌ User errors:', JSON.stringify(errors, null, 2));
     return {
       success: false,
@@ -305,8 +367,7 @@ async function publishToOnlineStore(
     };
   }
   
-  const result = data.data.publishablePublishToCurrentChannel;
-  console.log(`✅ Published! Publication count: ${result.publishable.publicationCount}`);
+  console.log(`✅ Published to Online Store`);
   return { success: true };
 }
 
