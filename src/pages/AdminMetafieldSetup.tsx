@@ -40,12 +40,14 @@ interface ProductUpdate {
   id: string;
   title: string;
   sku: string;
-  status: 'pending' | 'processing' | 'success' | 'error' | 'created' | 'updated' | 'unchanged';
+  status: 'pending' | 'processing' | 'success' | 'error' | 'created' | 'updated' | 'unchanged' | 'fixed';
   error?: string;
   matchedJson?: JsonProduct;
   isNewProduct?: boolean;
   hasChanges?: boolean;
   needsImageUpload?: boolean;
+  needsVariantFix?: boolean;
+  variantId?: string;
 }
 
 interface DiagnosticResult {
@@ -98,6 +100,7 @@ export default function AdminMetafieldSetup() {
   const [syncAnalysis, setSyncAnalysis] = useState({
     toCreate: 0,
     toUpdate: 0,
+    toFixVariants: 0,
     unchanged: 0,
     toImageUpload: 0
   });
@@ -785,6 +788,9 @@ export default function AdminMetafieldSetup() {
     const BATCH_SIZE = 10;
     const startTime = Date.now();
     let successCount = 0;
+    let failCount = 0;
+    
+    console.log(`📸 Starting image upload for ${productsToUpload.length} products`);
     
     for (let i = 0; i < productsToUpload.length; i += BATCH_SIZE) {
       const batch = productsToUpload.slice(i, i + BATCH_SIZE);
@@ -792,6 +798,8 @@ export default function AdminMetafieldSetup() {
       const batchPromises = batch.map(async (product) => {
         try {
           const imageUrl = generateProductImageUrl(product.matchedJson!);
+          console.log(`📸 Uploading image for ${product.title}: ${imageUrl}`);
+          
           const { data, error } = await supabase.functions.invoke('shopify-upload-product-image', {
             body: {
               productId: product.id,
@@ -800,13 +808,21 @@ export default function AdminMetafieldSetup() {
             }
           });
           
-          if (error) throw error;
-          if (!data.success) throw new Error(data.error);
+          if (error) {
+            console.error(`❌ Error uploading image for ${product.title}:`, error);
+            throw error;
+          }
+          if (!data.success) {
+            console.error(`❌ Upload failed for ${product.title}:`, data.error);
+            throw new Error(data.error);
+          }
           
+          console.log(`✅ Successfully uploaded image for ${product.title}`);
           successCount++;
           return true;
         } catch (error) {
-          console.error(`Failed to upload image for ${product.title}:`, error);
+          console.error(`❌ Failed to upload image for ${product.title}:`, error);
+          failCount++;
           return false;
         }
       });
@@ -832,6 +848,7 @@ export default function AdminMetafieldSetup() {
       }
     }
     
+    console.log(`📸 Image upload complete: ${successCount} success, ${failCount} failed`);
     return successCount;
   };
 
@@ -867,13 +884,18 @@ export default function AdminMetafieldSetup() {
       // Build map of existing products with full metadata
       const existingProducts = new Map<string, any>();
       shopifyData.products.forEach((p: any) => {
-        const sku = p.node.variants?.edges?.[0]?.node?.sku || '';
+        const variant = p.node.variants?.edges?.[0]?.node;
+        const sku = variant?.sku || '';
         if (sku) {
           existingProducts.set(sku, {
             id: p.node.id.replace('gid://shopify/Product/', ''),
             title: p.node.title,
             sku,
-            price: p.node.variants?.edges?.[0]?.node?.price || '0',
+            price: variant.price || '0',
+            requiresShipping: variant.requiresShipping,
+            taxable: variant.taxable,
+            inventoryPolicy: variant.inventoryPolicy,
+            variantId: variant.id,
             metafields: p.node.metafields?.edges?.map((m: any) => ({
               key: m.node.key,
               value: m.node.value
@@ -884,9 +906,10 @@ export default function AdminMetafieldSetup() {
       });
       
       // Phase 2.5: Analyze what actions are needed
-      console.log('📊 Analyzing changes...');
+      console.log('📊 Analyzing changes (including variant validation)...');
       const toCreate: JsonProduct[] = [];
       const toUpdate: ProductUpdate[] = [];
+      const toFixVariants: ProductUpdate[] = [];
       const unchanged: ProductUpdate[] = [];
       const toImageUpload: ProductUpdate[] = [];
       
@@ -907,6 +930,12 @@ export default function AdminMetafieldSetup() {
           const priceChanged = hasPriceChange(existing.price, roamProduct.retailPrice);
           const needsImages = needsImageUpload(existing.hasImages);
           
+          // Check variant settings
+          const variantIssues = 
+            existing.requiresShipping === true || 
+            existing.taxable === true ||
+            existing.inventoryPolicy !== 'CONTINUE';
+          
           const productUpdate: ProductUpdate = {
             id: existing.id,
             title: existing.title,
@@ -914,13 +943,19 @@ export default function AdminMetafieldSetup() {
             status: 'pending',
             matchedJson: roamProduct,
             hasChanges: metafieldsChanged || priceChanged,
-            needsImageUpload: needsImages
+            needsImageUpload: needsImages,
+            needsVariantFix: variantIssues,
+            variantId: existing.variantId
           };
           
           if (metafieldsChanged || priceChanged) {
             toUpdate.push(productUpdate);
           } else {
             unchanged.push(productUpdate);
+          }
+          
+          if (variantIssues) {
+            toFixVariants.push(productUpdate);
           }
           
           if (needsImages) {
@@ -932,6 +967,7 @@ export default function AdminMetafieldSetup() {
       setSyncAnalysis({
         toCreate: toCreate.length,
         toUpdate: toUpdate.length,
+        toFixVariants: toFixVariants.length,
         unchanged: unchanged.length,
         toImageUpload: toImageUpload.length
       });
@@ -939,6 +975,7 @@ export default function AdminMetafieldSetup() {
       console.log(`📊 Analysis Complete:`);
       console.log(`   • To Create: ${toCreate.length}`);
       console.log(`   • To Update: ${toUpdate.length}`);
+      console.log(`   • To Fix Variants: ${toFixVariants.length}`);
       console.log(`   • Unchanged: ${unchanged.length}`);
       console.log(`   • Need Images: ${toImageUpload.length}`);
       
@@ -968,17 +1005,137 @@ export default function AdminMetafieldSetup() {
       
       setProducts(allProductsForUpdate);
       
-      // Phase 5: Batch Upload Images (only for products needing images)
+      // Phase 4.5: Fix Variant Settings for Existing Products
+      if (toFixVariants.length > 0) {
+        console.log(`🔧 Phase 4.5: Fixing ${toFixVariants.length} variants with incorrect settings...`);
+        setSyncProgress({ phase: 4.5, phaseName: 'Fixing Variant Settings', current: 0, total: toFixVariants.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+        
+        const variantsToFix = toFixVariants.map(p => ({
+          variantId: p.variantId,
+          productId: `gid://shopify/Product/${p.id}`,
+          sku: p.sku
+        }));
+        
+        try {
+          const { data, error } = await supabase.functions.invoke('shopify-fix-variant-settings', {
+            body: { variants: variantsToFix }
+          });
+          
+          if (error) throw error;
+          
+          console.log(`✅ Fixed ${data.summary.fixed}/${data.summary.total} variants`);
+          
+          // Update status
+          toFixVariants.forEach(p => {
+            const result = data.results.find((r: any) => r.sku === p.sku);
+            if (result && result.success) {
+              p.status = 'fixed';
+            }
+          });
+        } catch (error) {
+          console.error('Failed to fix variants:', error);
+        }
+      } else {
+        console.log('✓ Phase 4.5: No variants need fixing');
+      }
+      
+      // Phase 5: Batch Upload Images (with enhanced debugging)
+      console.log('🔍 === Phase 5 Debug ===');
+      console.log('Total products:', allProductsForUpdate.length);
+      console.log('By status:', {
+        created: allProductsForUpdate.filter(p => p.status === 'created').length,
+        updated: allProductsForUpdate.filter(p => p.status === 'updated').length,
+        fixed: allProductsForUpdate.filter(p => p.status === 'fixed').length,
+        unchanged: allProductsForUpdate.filter(p => p.status === 'unchanged').length,
+        error: allProductsForUpdate.filter(p => p.status === 'error').length
+      });
+      
+      // Primary filter
       const productsNeedingImages = allProductsForUpdate.filter(p => 
         p.status !== 'error' && p.needsImageUpload && p.matchedJson
       );
       
-      if (productsNeedingImages.length > 0) {
-        console.log(`🚀 Phase 5: Uploading ${productsNeedingImages.length} images in parallel batches...`);
-        const uploadCount = await batchUploadImages(productsNeedingImages);
+      // Fallback: Also collect newly created products
+      const newlyCreated = allProductsForUpdate.filter(p => 
+        p.status === 'created' && p.matchedJson
+      );
+      
+      // Merge and deduplicate
+      const allForImageUpload = [
+        ...productsNeedingImages,
+        ...newlyCreated.filter(nc => !productsNeedingImages.some(p => p.id === nc.id))
+      ];
+      
+      console.log('Filter results:', {
+        needsImageUpload: productsNeedingImages.length,
+        newlyCreated: newlyCreated.length,
+        final: allForImageUpload.length
+      });
+      
+      if (allForImageUpload.length > 0) {
+        console.log(`🚀 Phase 5: Uploading ${allForImageUpload.length} images...`);
+        const uploadCount = await batchUploadImages(allForImageUpload);
         console.log(`✅ Uploaded ${uploadCount} images`);
       } else {
-        console.log('✓ Phase 5: No images to upload');
+        console.log('⚠️ Phase 5: No images to upload');
+      }
+      
+      // Phase 6: Re-Verify Product Completeness
+      console.log('🔍 Phase 6: Re-verifying all products from Shopify...');
+      setSyncProgress({ phase: 6, phaseName: 'Verifying Completeness', current: 0, total: 1, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      
+      const { data: verifyData, error: verifyError } = await supabase.functions.invoke('shopify-list-products', {
+        body: { limit: 250 }
+      });
+      
+      if (verifyError) {
+        console.error('Verification failed:', verifyError);
+      } else {
+        const verifiedProducts = new Map();
+        verifyData.products.forEach((p: any) => {
+          const variant = p.node.variants?.edges?.[0]?.node;
+          const sku = variant?.sku || '';
+          if (sku) {
+            verifiedProducts.set(sku, {
+              id: p.node.id.replace('gid://shopify/Product/', ''),
+              sku,
+              price: variant.price,
+              requiresShipping: variant.requiresShipping,
+              taxable: variant.taxable,
+              hasImages: p.node.images?.edges?.length > 0
+            });
+          }
+        });
+        
+        // Check completeness
+        const issues = [];
+        allProductsForUpdate.forEach(p => {
+          if (p.status === 'error') return;
+          
+          const verified = verifiedProducts.get(p.sku);
+          if (!verified) {
+            issues.push(`${p.sku}: Not found in Shopify`);
+          } else {
+            if (verified.requiresShipping === true) {
+              issues.push(`${p.sku}: Still marked as physical product`);
+            }
+            if (verified.taxable === true) {
+              issues.push(`${p.sku}: Still marked as taxable`);
+            }
+            if (!verified.hasImages) {
+              issues.push(`${p.sku}: Missing image`);
+            }
+          }
+        });
+        
+        if (issues.length > 0) {
+          console.warn('⚠️ Verification found issues:', issues);
+          toast.warning('Sync completed with issues', {
+            description: `${issues.length} products have incomplete data. Check console for details.`
+          });
+        } else {
+          console.log('✅ All products verified complete!');
+        }
       }
       
       // Complete!

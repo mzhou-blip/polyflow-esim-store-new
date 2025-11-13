@@ -49,7 +49,29 @@ const CREATE_VARIANTS_MUTATION = `
       productVariants { 
         id 
         title 
-        price 
+        price
+        sku
+        requiresShipping
+        taxable
+        inventoryPolicy
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const PUBLISH_TO_CHANNEL_MUTATION = `
+  mutation PublishToCurrentChannel($id: ID!) {
+    publishablePublishToCurrentChannel(id: $id) {
+      publishable {
+        availablePublicationCount
+        publicationCount
+      }
+      shop {
+        publicationCount
       }
       userErrors {
         field
@@ -120,6 +142,8 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
 }
 
 async function createVariant(productId: string, sku: string, price: string, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
+  console.log(`💰 Creating variant: SKU=${sku}, Price=${price}`);
+  
   const variables = {
     productId,
     strategy: 'REMOVE_STANDALONE_VARIANT',
@@ -170,6 +194,86 @@ async function createVariant(productId: string, sku: string, price: string, SHOP
     };
   }
   
+  // VERIFY THE VARIANT WAS CREATED CORRECTLY
+  const variants = data.data.productVariantsBulkCreate.productVariants;
+  if (variants && variants.length > 0) {
+    const variant = variants[0];
+    console.log(`✅ Variant created:`, {
+      id: variant.id,
+      sku: variant.sku,
+      price: variant.price,
+      requiresShipping: variant.requiresShipping,
+      taxable: variant.taxable,
+      inventoryPolicy: variant.inventoryPolicy
+    });
+    
+    // VALIDATE
+    const issues = [];
+    if (variant.sku !== sku) issues.push(`SKU mismatch: expected ${sku}, got ${variant.sku}`);
+    if (variant.price !== price) issues.push(`Price mismatch: expected ${price}, got ${variant.price}`);
+    if (variant.requiresShipping !== false) issues.push(`requiresShipping should be false, got ${variant.requiresShipping}`);
+    if (variant.taxable !== false) issues.push(`taxable should be false, got ${variant.taxable}`);
+    
+    if (issues.length > 0) {
+      console.error('⚠️ VARIANT VALIDATION FAILED:', issues);
+      return {
+        success: false,
+        error: `Variant validation failed: ${issues.join('; ')}`
+      };
+    }
+  }
+  
+  return { success: true };
+}
+
+async function publishToOnlineStore(
+  productId: string, 
+  SHOPIFY_STORE_DOMAIN: string, 
+  SHOPIFY_ADMIN_TOKEN: string, 
+  SHOPIFY_API_VERSION: string
+) {
+  console.log(`📢 Publishing product ${productId} to Online Store...`);
+  
+  const variables = { id: productId };
+  
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ 
+        query: PUBLISH_TO_CHANNEL_MUTATION, 
+        variables 
+      })
+    }
+  );
+  
+  if (!response.ok) {
+    console.error(`❌ Failed to publish: HTTP ${response.status}`);
+    return { success: false, error: `HTTP ${response.status}` };
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    console.error('❌ GraphQL errors:', JSON.stringify(data.errors, null, 2));
+    return { success: false, error: JSON.stringify(data.errors) };
+  }
+  
+  if (data.data.publishablePublishToCurrentChannel.userErrors.length > 0) {
+    const errors = data.data.publishablePublishToCurrentChannel.userErrors;
+    console.error('❌ User errors:', JSON.stringify(errors, null, 2));
+    return {
+      success: false,
+      error: errors.map((e: any) => `${e.field}: ${e.message}`).join(', ')
+    };
+  }
+  
+  const result = data.data.publishablePublishToCurrentChannel;
+  console.log(`✅ Published! Publication count: ${result.publishable.publicationCount}`);
   return { success: true };
 }
 
@@ -231,18 +335,33 @@ serve(async (req) => {
             return {
               ...variantData,
               title: product.title,
-              sku: product.sku
+              sku: product.sku,
+              step: 'variant_creation'
             };
+          }
+          
+          // STEP 3: Publish to Online Store
+          const publishData = await publishToOnlineStore(
+            productData.productId,
+            SHOPIFY_STORE_DOMAIN!,
+            SHOPIFY_ADMIN_TOKEN!,
+            SHOPIFY_API_VERSION
+          );
+          
+          if (!publishData.success) {
+            console.warn(`⚠️ Product created but not published: ${product.title}`);
+            // Don't fail - product exists, just not visible yet
           }
           
           return {
             success: true,
             productId: productData.productId.replace('gid://shopify/Product/', ''),
             title: product.title,
-            sku: product.sku
+            sku: product.sku,
+            published: publishData.success
           };
         } catch (error) {
-          console.error(`Failed to create ${product.title}:`, error);
+          console.error(`❌ Failed: ${product.title}:`, error);
           return {
             success: false,
             title: product.title,
