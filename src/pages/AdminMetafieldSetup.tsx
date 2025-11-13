@@ -1114,20 +1114,17 @@ export default function AdminMetafieldSetup() {
           const variant = p.node.variants?.edges?.[0]?.node;
           const sku = variant?.sku || '';
           if (sku) {
-            shopifyProducts.set(sku, {
-              id: p.node.id.replace('gid://shopify/Product/', ''),
-              title: p.node.title,
-              sku,
-              price: variant.price,
-              requiresShipping: variant.requiresShipping,
-              taxable: variant.taxable,
-              inventoryPolicy: variant.inventoryPolicy,
-              hasImages: p.node.images?.edges?.length > 0,
-              metafields: p.node.metafields?.edges?.map((m: any) => ({
-                key: m.node.key,
-                value: m.node.value
-              })) || []
-            });
+      shopifyProducts.set(sku, {
+        id: p.node.id.replace('gid://shopify/Product/', ''),
+        title: p.node.title,
+        sku,
+        price: variant.price,
+        hasImages: p.node.images?.edges?.length > 0,
+        metafields: p.node.metafields?.edges?.map((m: any) => ({
+          key: m.node.key,
+          value: m.node.value
+        })) || []
+      });
           }
         });
         
@@ -1174,18 +1171,8 @@ export default function AdminMetafieldSetup() {
             issues.push(`${roamProduct.code}: Price mismatch (expected: ${expectedPrice}, got: ${shopifyProduct.price})`);
           }
           
-          // Validate Variant Settings
-          if (shopifyProduct.requiresShipping === true) {
-            issues.push(`${roamProduct.code}: Still marked as physical product (requiresShipping: true)`);
-          }
-          
-          if (shopifyProduct.taxable === true) {
-            issues.push(`${roamProduct.code}: Still marked as taxable (taxable: true)`);
-          }
-          
-          if (shopifyProduct.inventoryPolicy !== 'CONTINUE') {
-            issues.push(`${roamProduct.code}: Wrong inventory policy (expected: CONTINUE, got: ${shopifyProduct.inventoryPolicy})`);
-          }
+    // Note: Variant settings (requiresShipping, taxable, inventoryPolicy) 
+    // are verified during the fix phase but not available in list query
           
           // Validate Images
           if (!shopifyProduct.hasImages) {
