@@ -41,12 +41,6 @@ serve(async (req) => {
                     sku
                     price
                     availableForSale
-                    requiresShipping
-                    taxable
-                    inventoryPolicy
-                    inventoryItem {
-                      tracked
-                    }
                   }
                 }
               }
