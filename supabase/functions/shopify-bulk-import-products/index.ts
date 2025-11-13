@@ -158,6 +158,14 @@ async function uploadToStaging(jsonlContent: string): Promise<string> {
 
   const stagedTarget = stagedUploadResponse.data.stagedUploadsCreate.stagedTargets[0];
 
+  // Extract the key parameter which contains the file path
+  const keyParam = stagedTarget.parameters.find((p: any) => p.name === 'key');
+  if (!keyParam) {
+    throw new Error('No key parameter in staged upload response');
+  }
+  
+  console.log(`📁 Upload key: ${keyParam.value}`);
+
   // Step 2: Upload JSONL file to staging URL using FormData
   const formData = new FormData();
   stagedTarget.parameters.forEach((param: any) => {
@@ -171,11 +179,16 @@ async function uploadToStaging(jsonlContent: string): Promise<string> {
   });
 
   if (!uploadResponse.ok) {
+    const errorText = await uploadResponse.text();
+    console.error(`❌ Upload failed: ${errorText}`);
     throw new Error(`Failed to upload to staging: ${uploadResponse.status}`);
   }
 
-  console.log(`✅ Upload complete, resourceUrl: ${stagedTarget.resourceUrl}`);
-  return stagedTarget.resourceUrl;
+  // Construct the full staged upload path using the key
+  const stagedUploadPath = `${stagedTarget.url}${keyParam.value}`;
+  console.log(`✅ Upload complete, stagedUploadPath: ${stagedUploadPath}`);
+  
+  return stagedUploadPath;
 }
 
 // Start bulk operation
