@@ -38,7 +38,7 @@ const FIX_VARIANT_MUTATION = `
 `;
 
 const INVENTORY_ITEM_UPDATE_MUTATION = `
-  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemInput!) {
+  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemUpdateInput!) {
     inventoryItemUpdate(id: $id, input: $input) {
       inventoryItem {
         id

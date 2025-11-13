@@ -61,7 +61,7 @@ const PRODUCT_SET_MUTATION = `
 `;
 
 const INVENTORY_ITEM_UPDATE_MUTATION = `
-  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemInput!) {
+  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemUpdateInput!) {
     inventoryItemUpdate(id: $id, input: $input) {
       inventoryItem {
         id
@@ -76,255 +76,258 @@ const INVENTORY_ITEM_UPDATE_MUTATION = `
   }
 `;
 
-// Helper function for exponential backoff retry on throttle errors
-async function withRetry<T>(
-  operation: () => Promise<T>,
-  operationName: string,
-  maxRetries: number = 5
-): Promise<T> {
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await operation();
-    } catch (error: any) {
-      const isThrottled = error?.message?.includes('THROTTLED') || 
-                          error?.message?.includes('Throttled');
-      
-      if (!isThrottled || attempt === maxRetries) {
-        throw error;
-      }
-      
-      // Exponential backoff: 1s, 2s, 4s, 8s, 16s with ±20% jitter
-      const baseDelay = 1000 * Math.pow(2, attempt);
-      const jitter = Math.random() * 0.4 - 0.2;
-      const delay = baseDelay * (1 + jitter);
-      
-      console.warn(`⚠️ ${operationName} throttled (attempt ${attempt + 1}/${maxRetries}). Retrying in ${Math.round(delay)}ms...`);
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
-  }
-  throw new Error(`${operationName} failed after ${maxRetries} retries`);
-}
 
 async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
-  return await withRetry(
-    async () => {
-      console.log(`  📝 Creating product with productSet: ${product.title}`);
-      
-      const variables = {
-        input: {
-          title: product.title,
-          descriptionHtml: `<p>${product.title} - Digital eSIM delivered instantly via email</p>`,
-          productType: 'eSIM',
-          vendor: 'Roam eSIM',
-          status: 'ACTIVE',
-          productOptions: [
-            {
-              name: 'Plan',
-              values: [
-                { name: 'Standard' }
-              ]
-            }
-          ],
-          variants: [
-            {
-              optionValues: [
-                {
-                  optionName: 'Plan',
-                  name: 'Standard'
-                }
-              ],
-              price: product.price,
-              sku: product.sku,
-              taxable: false
-            }
-          ],
-          metafields: product.metafields.map(m => ({
-            namespace: m.namespace,
-            key: m.key,
-            value: m.value,
-            type: m.type
-          }))
-        }
-      };
-
-      const response = await fetch(
-        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-          },
-          body: JSON.stringify({ 
-            query: PRODUCT_SET_MUTATION, 
-            variables 
-          })
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+  try {
+    console.log(`  📝 Creating product with productSet: ${product.title}`);
+    
+    const variables = {
+      input: {
+        title: product.title,
+        descriptionHtml: `<p>${product.title} - Digital eSIM delivered instantly via email</p>`,
+        productType: 'eSIM',
+        vendor: 'Roam eSIM',
+        status: 'ACTIVE',
+        productOptions: [
+          {
+            name: 'Plan',
+            values: [
+              { name: 'Standard' }
+            ]
+          }
+        ],
+        variants: [
+          {
+            optionValues: [
+              {
+                optionName: 'Plan',
+                name: 'Standard'
+              }
+            ],
+            price: product.price,
+            sku: product.sku,
+            taxable: false
+          }
+        ],
+        metafields: product.metafields.map(m => ({
+          namespace: m.namespace,
+          key: m.key,
+          value: m.value,
+          type: m.type
+        }))
       }
+    };
 
-      const data = await response.json();
-      
-      if (data.errors) {
-        throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+    const response = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+        },
+        body: JSON.stringify({ 
+          query: PRODUCT_SET_MUTATION, 
+          variables 
+        })
       }
+    );
 
-      if (data.data.productSet.userErrors.length > 0) {
-        throw new Error(`User errors: ${JSON.stringify(data.data.productSet.userErrors)}`);
-      }
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
 
-      const productId = data.data.productSet.product.id.replace('gid://shopify/Product/', '');
-      const variantId = data.data.productSet.product.variants.nodes[0].id;
-      const inventoryItemId = data.data.productSet.product.variants.nodes[0].inventoryItem.id;
-
-      console.log(`  ✅ Created product: ${productId} (variant: ${variantId})`);
-      
+    const data = await response.json();
+    
+    if (data.errors) {
       return {
-        success: true,
-        productId,
-        variantId,
-        inventoryItemId
+        success: false,
+        error: `GraphQL errors: ${JSON.stringify(data.errors)}`,
+        step: 'product_set'
       };
-    },
-    `Create product: ${product.title}`
-  );
+    }
+
+    if (data.data.productSet.userErrors.length > 0) {
+      return {
+        success: false,
+        error: data.data.productSet.userErrors.map((e: any) => `${e.field}: ${e.message}`).join(', '),
+        step: 'product_set'
+      };
+    }
+
+    const createdProduct = data.data.productSet.product;
+    const variant = createdProduct.variants.nodes[0];
+    
+    console.log(`  ✅ Product created atomically!`);
+    console.log(`     - Product ID: ${createdProduct.id}`);
+    console.log(`     - Variant ID: ${variant.id}`);
+    console.log(`     - SKU: ${variant.sku}`);
+    console.log(`     - Price: $${variant.price}`);
+    console.log(`     - Requires Shipping: ${variant.inventoryItem.requiresShipping}`);
+
+    return {
+      success: true,
+      productId: createdProduct.id,
+      variantId: variant.id,
+      inventoryItemId: variant.inventoryItem.id,
+      sku: variant.sku,
+      price: variant.price,
+      requiresShipping: variant.inventoryItem.requiresShipping
+    };
+
+  } catch (error) {
+    console.error(`  ❌ Error in productSet:`, error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error',
+      step: 'product_set'
+    };
+  }
 }
 
-async function fixInventoryItem(inventoryItemId: string, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
-  return await withRetry(
-    async () => {
-      console.log(`  🔧 Fixing inventory item: ${inventoryItemId}`);
-      
-      const variables = {
-        id: inventoryItemId,
-        input: {
-          requiresShipping: false,
-          tracked: false
-        }
-      };
-
-      const response = await fetch(
-        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
-          },
-          body: JSON.stringify({ 
-            query: INVENTORY_ITEM_UPDATE_MUTATION, 
-            variables 
-          })
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      
-      if (data.errors) {
-        throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
-      }
-
-      if (data.data.inventoryItemUpdate.userErrors.length > 0) {
-        throw new Error(`User errors: ${JSON.stringify(data.data.inventoryItemUpdate.userErrors)}`);
-      }
-
-      console.log(`  ✅ Fixed inventory item`);
-      return { success: true };
-    },
-    `Fix inventory: ${inventoryItemId}`
+async function fixInventoryItem(
+  inventoryItemId: string,
+  SHOPIFY_STORE_DOMAIN: string,
+  SHOPIFY_ADMIN_TOKEN: string,
+  SHOPIFY_API_VERSION: string
+) {
+  console.log(`🔧 Setting requiresShipping=false for ${inventoryItemId}...`);
+  
+  const variables = {
+    id: inventoryItemId,
+    input: {
+      requiresShipping: false,
+      tracked: false
+    }
+  };
+  
+  const response = await fetch(
+    `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN
+      },
+      body: JSON.stringify({ 
+        query: INVENTORY_ITEM_UPDATE_MUTATION, 
+        variables 
+      })
+    }
   );
+  
+  if (!response.ok) {
+    console.error(`❌ Failed to update inventory item: HTTP ${response.status}`);
+    return { success: false, error: `HTTP ${response.status}` };
+  }
+  
+  const data = await response.json();
+  
+  if (data.errors) {
+    console.error('❌ GraphQL errors:', JSON.stringify(data.errors, null, 2));
+    return { success: false, error: JSON.stringify(data.errors) };
+  }
+  
+  if (data.data.inventoryItemUpdate.userErrors.length > 0) {
+    const errors = data.data.inventoryItemUpdate.userErrors;
+    console.error('❌ User errors:', JSON.stringify(errors, null, 2));
+    return {
+      success: false,
+      error: errors.map((e: any) => `${e.field}: ${e.message}`).join(', ')
+    };
+  }
+  
+  const result = data.data.inventoryItemUpdate.inventoryItem;
+  console.log(`✅ Inventory updated! requiresShipping: ${result.requiresShipping}, tracked: ${result.tracked}`);
+  return { success: true };
 }
+
 
 serve(async (req) => {
-  // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { products } = await req.json() as { products: ProductToCreate[] };
+    const { products }: { products: ProductToCreate[] } = await req.json();
 
     if (!products || !Array.isArray(products) || products.length === 0) {
-      return new Response(JSON.stringify({ 
-        success: false,
-        error: 'Invalid products array'
-      }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({ error: 'Products array is required' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    if (!SHOPIFY_ADMIN_TOKEN || !SHOPIFY_STORE_DOMAIN) {
-      return new Response(JSON.stringify({ 
-        success: false,
-        error: 'Missing Shopify configuration'
-      }), {
-        status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+    console.log(`Batch creating ${products.length} products...`);
+
+    if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
+      return new Response(
+        JSON.stringify({ error: 'Shopify configuration missing' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    console.log(`🚀 Starting batch create for ${products.length} products`);
-    
-    const BATCH_SIZE = 5; // Reduced from 10 to 5 to avoid rate limits
+    const BATCH_SIZE = 10;
     const results: any[] = [];
-
+    
+    // Process in batches
     for (let i = 0; i < products.length; i += BATCH_SIZE) {
       const batch = products.slice(i, i + BATCH_SIZE);
-      console.log(`\n📦 Processing batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(products.length / BATCH_SIZE)}`);
-
-      const batchPromises = batch.map(async (product, index) => {
-        // Stagger product creation within batch
-        if (index > 0) {
-          await new Promise(resolve => setTimeout(resolve, 250 * index));
-        }
-        
+      console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batch.length} products`);
+      
+      const batchPromises = batch.map(async (product) => {
         try {
-          // Phase 1: Create product
-          const createResult = await createProduct(product, SHOPIFY_STORE_DOMAIN, SHOPIFY_ADMIN_TOKEN, SHOPIFY_API_VERSION);
+          console.log(`\n📦 Processing: ${product.title}`);
           
-          // Phase 2: Fix inventory settings
-          const fixResult = await fixInventoryItem(
-            createResult.inventoryItemId,
-            SHOPIFY_STORE_DOMAIN,
-            SHOPIFY_ADMIN_TOKEN,
+          // PHASE 1: Create product atomically (product + variant + metafields)
+          console.log('  📝 Step 1/3: Creating product with productSet...');
+          const productData = await createProduct(product, SHOPIFY_STORE_DOMAIN!, SHOPIFY_ADMIN_TOKEN!, SHOPIFY_API_VERSION);
+          
+          if (!productData.success) {
+            return {
+              ...productData,
+              title: product.title,
+              sku: product.sku
+            };
+          }
+          
+          console.log(`  ✅ Product created: ${productData.productId}`);
+          console.log(`     - SKU: ${productData.sku}`);
+          console.log(`     - Price: $${productData.price}`);
+          
+          // PHASE 2: Fix inventory item (requiresShipping = false)
+          console.log('  🔧 Step 2/2: Setting requiresShipping=false...');
+          const fixData = await fixInventoryItem(
+            productData.inventoryItemId,
+            SHOPIFY_STORE_DOMAIN!,
+            SHOPIFY_ADMIN_TOKEN!,
             SHOPIFY_API_VERSION
           );
-
-          if (!fixResult.success) {
-            console.warn(`  ⚠️ Created product but couldn't fix inventory settings`);
+          
+          if (!fixData.success) {
+            console.warn(`  ⚠️ Could not update requiresShipping: ${fixData.error}`);
+          } else {
+            console.log(`  ✅ Inventory settings updated`);
           }
-
+          
           return {
             success: true,
-            productId: createResult.productId,
-            variantId: createResult.variantId,
+            productId: productData.productId.replace('gid://shopify/Product/', ''),
+            variantId: productData.variantId,
+            inventoryItemId: productData.inventoryItemId,
             title: product.title,
-            sku: product.sku
+            sku: product.sku,
+            price: productData.price,
+            requiresShippingFixed: fixData.success
           };
-
-        } catch (error: any) {
-          const isThrottled = error?.message?.includes('THROTTLED');
           
-          if (isThrottled) {
-            console.error(`  ⚠️ Throttled after retries: ${product.title}`);
-          } else {
-            console.error(`  ❌ Error processing ${product.title}:`, error);
-          }
-          
+        } catch (error) {
+          console.error(`  ❌ Failed: ${product.title}:`, error);
           return {
             success: false,
             title: product.title,
             sku: product.sku,
-            error: error instanceof Error ? error.message : 'Unknown error',
-            wasThrottled: isThrottled
+            error: error instanceof Error ? error.message : 'Unknown error'
           };
         }
       });
@@ -332,23 +335,16 @@ serve(async (req) => {
       const batchResults = await Promise.allSettled(batchPromises);
       results.push(...batchResults.map(r => r.status === 'fulfilled' ? r.value : { success: false, error: 'Promise rejected' }));
 
-      // Wait between batches to avoid rate limits
+      // Rate limiting between batches
       if (i + BATCH_SIZE < products.length) {
-        console.log(`⏳ Waiting 1000ms before next batch...`);
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 300));
       }
     }
 
     const successCount = results.filter(r => r.success).length;
     const failCount = results.filter(r => !r.success).length;
-    const throttledCount = results.filter(r => !r.success && r.wasThrottled).length;
 
-    console.log(`\n✅ Batch create complete:`);
-    console.log(`   Success: ${successCount}`);
-    console.log(`   Failed: ${failCount}`);
-    if (throttledCount > 0) {
-      console.warn(`   ⚠️ Throttled (after retries): ${throttledCount}`);
-    }
+    console.log(`✅ Batch create complete: ${successCount} success, ${failCount} failed`);
 
     return new Response(JSON.stringify({ 
       success: true,
@@ -356,15 +352,14 @@ serve(async (req) => {
       summary: {
         total: products.length,
         success: successCount,
-        failed: failCount,
-        throttled: throttledCount
+        failed: failCount
       }
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
   } catch (error) {
-    console.error('❌ Batch create error:', error);
+    console.error('Batch create error:', error);
     return new Response(JSON.stringify({ 
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
