@@ -13,7 +13,7 @@ import heroImage from "@/assets/hero-image.png";
 const Index = () => {
   const { data: shopifyProducts, isLoading } = useShopifyProducts(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
-  const [activeTab, setActiveTab] = useState<string>("popular");
+  const [expandedPopular, setExpandedPopular] = useState<boolean>(false);
 
   useEffect(() => {
     if (shopifyProducts) {
@@ -22,7 +22,10 @@ const Index = () => {
     }
   }, [shopifyProducts]);
 
-  const getMostPopular = () => regions.sort((a, b) => b.productCount - a.productCount).slice(0, 6);
+  const getMostPopular = () => {
+    const sorted = regions.sort((a, b) => b.productCount - a.productCount);
+    return expandedPopular ? sorted : sorted.slice(0, 6);
+  };
   const getMultiRegion = () => regions.filter(r => r.isMultiRegion);
   const getSingleRegion = () => regions.filter(r => !r.isMultiRegion);
 
@@ -87,12 +90,11 @@ const Index = () => {
               </p>
             </div>
           ) : (
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <Tabs defaultValue="popular" className="w-full">
               <TabsList className="mb-8 bg-muted">
                 <TabsTrigger value="popular">Most popular</TabsTrigger>
                 <TabsTrigger value="multi">Multi-region</TabsTrigger>
                 <TabsTrigger value="single">Single-region</TabsTrigger>
-                <TabsTrigger value="all">All Destinations</TabsTrigger>
               </TabsList>
               
               <TabsContent value="popular" className="space-y-8">
@@ -105,16 +107,18 @@ const Index = () => {
                     />
                   ))}
                 </div>
-                <div className="text-center">
-                  <Button 
-                    variant="outline" 
-                    size="lg" 
-                    className="min-w-[200px]"
-                    onClick={() => setActiveTab('all')}
-                  >
-                    View All Destinations
-                  </Button>
-                </div>
+                {!expandedPopular && (
+                  <div className="text-center">
+                    <Button 
+                      variant="outline" 
+                      size="lg" 
+                      className="min-w-[200px]"
+                      onClick={() => setExpandedPopular(true)}
+                    >
+                      View All Destinations
+                    </Button>
+                  </div>
+                )}
               </TabsContent>
               
               <TabsContent value="multi" className="space-y-8">
@@ -127,46 +131,11 @@ const Index = () => {
                     />
                   ))}
                 </div>
-                <div className="text-center">
-                  <Button 
-                    variant="outline" 
-                    size="lg" 
-                    className="min-w-[200px]"
-                    onClick={() => setActiveTab('all')}
-                  >
-                    View All Destinations
-                  </Button>
-                </div>
               </TabsContent>
               
               <TabsContent value="single" className="space-y-8">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {getSingleRegion().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
-                <div className="text-center">
-                  <Button 
-                    variant="outline" 
-                    size="lg" 
-                    className="min-w-[200px]"
-                    onClick={() => setActiveTab('all')}
-                  >
-                    View All Destinations
-                  </Button>
-                </div>
-              </TabsContent>
-              
-              <TabsContent value="all" className="space-y-8">
-                <div className="text-sm text-muted-foreground mb-4">
-                  Showing all {regions.length} destinations
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {regions.map((region, index) => (
                     <RegionCard 
                       key={region.regionKey} 
                       region={region}
