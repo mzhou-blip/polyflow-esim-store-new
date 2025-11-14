@@ -77,32 +77,6 @@ export interface ShopifyProduct {
   };
 }
 
-export interface ShopifyCollection {
-  node: {
-    id: string;
-    title: string;
-    handle: string;
-    description: string;
-    image?: {
-      url: string;
-      altText: string | null;
-    };
-    minPrice?: {
-      value: string;
-    };
-    bestNetwork?: {
-      value: string;
-    };
-    products?: {
-      edges: ShopifyProduct[];
-      pageInfo: {
-        hasNextPage: boolean;
-        endCursor: string | null;
-      };
-    };
-  };
-}
-
 // Storefront API helper function
 export async function storefrontApiRequest(query: string, variables: any = {}) {
   const response = await fetch(SHOPIFY_STOREFRONT_URL, {
