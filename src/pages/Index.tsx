@@ -11,7 +11,7 @@ import heroImage from "@/assets/hero-image.png";
 import type { ShopifyCollection } from "@/lib/shopify";
 
 const Index = () => {
-  const { data: shopifyCollections, isLoading } = useShopifyCollections(250);
+  const { data: shopifyCollections, isLoading, isError } = useShopifyCollections(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
   const [expandedPopular, setExpandedPopular] = useState<boolean>(false);
 
@@ -47,12 +47,12 @@ const Index = () => {
         regionCodes: [regionKey],
         coverage: [],
         products: [], // Collections don't need to store products for home page
-        productCount: collection.node.productsCount?.count || 0,
         minPrice,
         isMultiRegion,
         countryCount: isMultiRegion ? 10 : 1, // Simplified logic
         image: collection.node.image?.url,
         bestNetwork,
+        handle: collection.node.handle,
       };
     });
   };
@@ -65,7 +65,7 @@ const Index = () => {
   }, [shopifyCollections]);
 
   const getMostPopular = () => {
-    const sorted = regions.sort((a, b) => b.productCount - a.productCount);
+    const sorted = [...regions].sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0));
     return expandedPopular ? sorted : sorted.slice(0, 6);
   };
   const getMultiRegion = () => regions.filter(r => r.isMultiRegion);
@@ -123,6 +123,13 @@ const Index = () => {
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : isError ? (
+            <div className="text-center py-16">
+              <p className="text-destructive text-lg">Failed to load collections</p>
+              <p className="text-muted-foreground text-sm mt-2">
+                Please refresh the page or try again later
+              </p>
             </div>
           ) : regions.length === 0 ? (
             <div className="text-center py-16">

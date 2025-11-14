@@ -32,7 +32,7 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
   const bestNetwork = region.bestNetwork || getBestNetworkFromCoverage();
   
   const handleClick = () => {
-    navigate(`/region/${region.regionKey}`);
+    navigate(`/region/${region.handle || region.regionKey}`);
   };
   
   return (
@@ -86,7 +86,7 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
               <Badge variant="outline" className="text-xs">
                 {bestNetwork}
               </Badge>
-              <span>{region.productCount} plans available</span>
+              <span>View plans</span>
             </div>
           </div>
         </div>
