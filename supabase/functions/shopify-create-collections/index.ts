@@ -21,11 +21,16 @@ serve(async (req) => {
       throw new Error('Countries array is required');
     }
 
+    // Support both string array (legacy) and object array with metadata
+    const normalizedCountries = countries.map(c => 
+      typeof c === 'string' ? { name: c, imageUrl: '' } : c
+    );
+
     if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
       throw new Error('Missing Shopify configuration');
     }
 
-    console.log(`Creating Smart Collections for ${countries.length} countries...`);
+    console.log(`Creating Smart Collections for ${normalizedCountries.length} countries...`);
 
     const results = {
       created: [] as string[],
@@ -34,9 +39,10 @@ serve(async (req) => {
     };
 
     // Create a Smart Collection for each country
-    for (const country of countries) {
+    for (const countryData of normalizedCountries) {
       try {
-        console.log(`Creating collection for: ${country}`);
+        const country = countryData.name;
+        console.log(`Creating collection for: ${country}`, countryData.imageUrl ? 'with image' : 'without image');
         
         const handle = `esim-${country.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
         const title = `${country} eSIMs`;
@@ -57,22 +63,31 @@ serve(async (req) => {
           }
         `;
 
+        const collectionInput: any = {
+          title,
+          handle,
+          ruleSet: {
+            appliedDisjunctively: false,
+            rules: [
+              {
+                column: "TAG",
+                relation: "EQUALS",
+                condition: country
+              }
+            ]
+          },
+          sortOrder: "BEST_SELLING"
+        };
+
+        // Add image if provided
+        if (countryData.imageUrl) {
+          collectionInput.image = {
+            src: countryData.imageUrl
+          };
+        }
+
         const variables = {
-          input: {
-            title,
-            handle,
-            ruleSet: {
-              appliedDisjunctively: false,
-              rules: [
-                {
-                  column: "TAG",
-                  relation: "EQUALS",
-                  condition: country
-                }
-              ]
-            },
-            sortOrder: "BEST_SELLING"
-          }
+          input: collectionInput
         };
 
         const response = await fetch(
@@ -129,9 +144,9 @@ serve(async (req) => {
         }
 
       } catch (error) {
-        console.error(`Error creating collection for ${country}:`, error);
+        console.error(`Error creating collection for ${countryData.name}:`, error);
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        results.errors.push(`${country}: ${errorMessage}`);
+        results.errors.push(`${countryData.name}: ${errorMessage}`);
       }
 
       // Small delay to avoid rate limiting
@@ -144,12 +159,12 @@ serve(async (req) => {
       JSON.stringify({
         success: true,
         results,
-        summary: {
-          total: countries.length,
-          created: results.created.length,
-          existing: results.existing.length,
-          errors: results.errors.length
-        }
+      summary: {
+        total: normalizedCountries.length,
+        created: results.created.length,
+        existing: results.existing.length,
+        errors: results.errors.length
+      }
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
