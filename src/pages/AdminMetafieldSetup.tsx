@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY } from '@/lib/shopify';
 import { generateProductImageUrl } from '@/lib/productDataUtils';
@@ -132,6 +133,11 @@ export default function AdminMetafieldSetup() {
     errors: string[];
   }>({ created: [], existing: [], errors: [] });
   const [discoveredCountries, setDiscoveredCountries] = useState<string[]>([]);
+  const [existingCollections, setExistingCollections] = useState<Array<{
+    title: string;
+    handle: string;
+  }>>([]);
+  const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const setupStorefrontAccess = async () => {
@@ -1679,65 +1685,130 @@ export default function AdminMetafieldSetup() {
             This allows the storefront to fetch products by collection instead of loading all 1200+ products.
           </p>
           
-          <div className="space-y-3">
-            <Button 
-              onClick={analyzeProductsForCollections}
-              disabled={isAnalyzing}
-              variant="outline"
-            >
-              {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Analyze Products & Discover Countries
-            </Button>
-            
-            {discoveredCountries.length > 0 && (
-              <div className="p-3 bg-muted rounded-lg">
-                <div className="text-sm font-medium mb-2">
-                  Discovered {discoveredCountries.length} countries/regions:
-                </div>
-                <div className="text-xs text-muted-foreground max-h-32 overflow-y-auto">
-                  {discoveredCountries.slice(0, 10).join(', ')}
-                  {discoveredCountries.length > 10 && ` and ${discoveredCountries.length - 10} more...`}
-                </div>
-              </div>
-            )}
-            
-            <Button 
-              onClick={createSmartCollections}
-              disabled={isCreatingCollections || discoveredCountries.length === 0}
-            >
-              {isCreatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Create {discoveredCountries.length} Smart Collections
-            </Button>
-            
-            {isCreatingCollections && (
-              <div className="space-y-2">
-                <div className="text-sm">
-                  Creating collections... {collectionsProgress.current}/{collectionsProgress.total}
-                </div>
-                <Progress value={(collectionsProgress.current / collectionsProgress.total) * 100} />
-              </div>
-            )}
-            
-            {collectionsResults.created.length > 0 || collectionsResults.existing.length > 0 ? (
-              <div className="p-3 bg-background rounded-lg border text-sm space-y-2">
-                <div className="font-medium">Results:</div>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-green-500" />
-                    Created: {collectionsResults.created.length}
+            <div className="space-y-3">
+              <Button 
+                onClick={analyzeProductsForCollections}
+                disabled={isAnalyzing}
+                variant="outline"
+              >
+                {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Analyze Products & Discover Countries
+              </Button>
+              
+              {/* Analysis Results - Preview */}
+              {discoveredCountries.length > 0 && (
+                <div className="space-y-3 border rounded-lg p-4 bg-card">
+                  {/* Summary Stats */}
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="p-2 rounded bg-muted">
+                      <div className="text-2xl font-bold text-primary">{discoveredCountries.length}</div>
+                      <div className="text-xs text-muted-foreground">Total Countries</div>
+                    </div>
+                    <div className="p-2 rounded bg-muted">
+                      <div className="text-2xl font-bold text-green-600">{existingCollections.length}</div>
+                      <div className="text-xs text-muted-foreground">Existing Collections</div>
+                    </div>
+                    <div className="p-2 rounded bg-muted">
+                      <div className="text-2xl font-bold text-blue-600">{newCollectionsNeeded.length}</div>
+                      <div className="text-xs text-muted-foreground">New Needed</div>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3 text-yellow-500" />
-                    Existing: {collectionsResults.existing.length}
+                  
+                  <Separator />
+                  
+                  {/* Existing Collections */}
+                  {existingCollections.length > 0 && (
+                    <div>
+                      <div className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <CheckCircle2 className="w-4 h-4 text-green-500" />
+                        Existing Collections ({existingCollections.length})
+                      </div>
+                      <div className="text-xs text-muted-foreground max-h-24 overflow-y-auto p-2 bg-muted rounded">
+                        {existingCollections.map(c => c.title).join(', ')}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* New Collections to Create */}
+                  {newCollectionsNeeded.length > 0 && (
+                    <>
+                      <Separator />
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-2 mb-2">
+                          <Plus className="w-4 h-4 text-blue-500" />
+                          New Collections to Create ({newCollectionsNeeded.length})
+                        </div>
+                        <div className="text-xs max-h-48 overflow-y-auto bg-muted p-2 rounded space-y-1">
+                          {newCollectionsNeeded.map((country, i) => {
+                            const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                            return (
+                              <div key={i} className="py-1 flex items-start gap-2">
+                                <span className="text-green-600">✓</span>
+                                <div className="flex-1">
+                                  <div className="font-medium">{country} eSIMs</div>
+                                  <div className="text-muted-foreground">handle: esim-{slug}</div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  
+                  {newCollectionsNeeded.length === 0 && (
+                    <>
+                      <Separator />
+                      <div className="text-sm text-center py-3 text-green-600 flex items-center justify-center gap-2">
+                        <CheckCircle2 className="w-5 h-5" />
+                        All collections already exist! No new collections needed.
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              
+              {/* Create Button - Only show if new collections needed */}
+              {newCollectionsNeeded.length > 0 && (
+                <Button 
+                  onClick={createSmartCollections}
+                  disabled={isCreatingCollections}
+                  className="w-full"
+                >
+                  {isCreatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Confirm & Create {newCollectionsNeeded.length} New Collections
+                </Button>
+              )}
+              
+              {isCreatingCollections && (
+                <div className="space-y-2">
+                  <div className="text-sm">
+                    Creating collections... {collectionsProgress.current}/{collectionsProgress.total}
                   </div>
-                  <div className="flex items-center gap-1">
-                    <XCircle className="w-3 h-3 text-red-500" />
-                    Errors: {collectionsResults.errors.length}
+                  <Progress value={(collectionsProgress.current / collectionsProgress.total) * 100} />
+                </div>
+              )}
+              
+              {collectionsResults.created.length > 0 || collectionsResults.existing.length > 0 ? (
+                <div className="p-3 bg-background rounded-lg border text-sm space-y-2">
+                  <div className="font-medium">Creation Results:</div>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-green-500" />
+                      Created: {collectionsResults.created.length}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3 text-yellow-500" />
+                      Existing: {collectionsResults.existing.length}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <XCircle className="w-3 h-3 text-red-500" />
+                      Errors: {collectionsResults.errors.length}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
         </CardContent>
       </Card>
 
