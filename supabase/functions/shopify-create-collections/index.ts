@@ -21,8 +21,15 @@ serve(async (req) => {
       throw new Error('Countries array is required');
     }
 
+    interface CountryData {
+      name: string;
+      imageUrl?: string;
+      minPrice?: number;
+      bestNetwork?: string;
+    }
+
     // Support both string array (legacy) and object array with metadata
-    const normalizedCountries = countries.map(c => 
+    const normalizedCountries: CountryData[] = countries.map(c => 
       typeof c === 'string' ? { name: c, imageUrl: '' } : c
     );
 
@@ -37,6 +44,81 @@ serve(async (req) => {
       existing: [] as string[],
       errors: [] as string[]
     };
+
+    // Helper function to update collection metafields
+    async function updateCollectionMetafields(
+      collectionId: string, 
+      minPrice?: number, 
+      bestNetwork?: string
+    ) {
+      if (!minPrice && !bestNetwork) return; // Skip if no metadata
+      if (!SHOPIFY_STORE_DOMAIN || !SHOPIFY_ADMIN_TOKEN) {
+        console.error('Missing Shopify configuration for metafield update');
+        return;
+      }
+
+      const metafields = [];
+      
+      if (minPrice) {
+        metafields.push({
+          namespace: 'custom',
+          key: 'min_price',
+          type: 'number_decimal',
+          value: minPrice.toString()
+        });
+      }
+      
+      if (bestNetwork) {
+        metafields.push({
+          namespace: 'custom',
+          key: 'best_network',
+          type: 'single_line_text_field',
+          value: bestNetwork
+        });
+      }
+
+      const mutation = `
+        mutation updateCollectionMetafields($input: CollectionInput!) {
+          collectionUpdate(input: $input) {
+            collection {
+              id
+            }
+            userErrors {
+              field
+              message
+            }
+          }
+        }
+      `;
+
+      const variables = {
+        input: {
+          id: collectionId,
+          metafields: metafields
+        }
+      };
+
+      const response = await fetch(
+        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN,
+          },
+          body: JSON.stringify({ query: mutation, variables }),
+        }
+      );
+
+      const data = await response.json();
+      
+      if (data.errors || data.data?.collectionUpdate?.userErrors?.length > 0) {
+        console.error(`Failed to update metafields for ${collectionId}:`, 
+          data.errors || data.data.collectionUpdate.userErrors);
+      } else {
+        console.log(`✅ Metafields updated for ${collectionId}`);
+      }
+    }
 
     // Create a Smart Collection for each country
     for (const countryData of normalizedCountries) {
@@ -141,6 +223,15 @@ serve(async (req) => {
         if (collection) {
           console.log(`✓ Created collection: ${collection.title} (${collection.handle})`);
           results.created.push(country);
+          
+          // Update metafields if provided
+          if (collection.id) {
+            await updateCollectionMetafields(
+              collection.id,
+              countryData.minPrice,
+              countryData.bestNetwork
+            );
+          }
         }
 
       } catch (error) {

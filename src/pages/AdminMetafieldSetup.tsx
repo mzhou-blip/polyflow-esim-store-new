@@ -129,6 +129,10 @@ export default function AdminMetafieldSetup() {
   const [isCreatingOrderMetafields, setIsCreatingOrderMetafields] = useState(false);
   const [orderMetafieldsCreated, setOrderMetafieldsCreated] = useState(false);
 
+  // Collection metafield definitions states
+  const [isCreatingCollectionMetafields, setIsCreatingCollectionMetafields] = useState(false);
+  const [collectionMetafieldsCreated, setCollectionMetafieldsCreated] = useState(false);
+
   // Collections management states
   const [isCreatingCollections, setIsCreatingCollections] = useState(false);
   const [collectionsProgress, setCollectionsProgress] = useState({ current: 0, total: 0 });
@@ -664,6 +668,36 @@ export default function AdminMetafieldSetup() {
       console.error(error);
     } finally {
       setIsCreatingOrderMetafields(false);
+    }
+  };
+
+  const createCollectionMetafieldDefinitions = async () => {
+    setIsCreatingCollectionMetafields(true);
+    try {
+      toast.info('Creating collection metafield definitions...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-create-collection-metafield-definitions');
+
+      if (error) throw error;
+
+      if (data.success) {
+        const created = data.results.filter((r: any) => r.status === 'created').length;
+        const existing = data.results.filter((r: any) => r.status === 'already_exists').length;
+        
+        toast.success('Collection Metafield Definitions Created!', {
+          description: `Created ${created} new, ${existing} already existed`
+        });
+        setCollectionMetafieldsCreated(true);
+      } else {
+        throw new Error(data.error || 'Failed to create definitions');
+      }
+    } catch (error) {
+      toast.error('Failed to create collection metafield definitions', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsCreatingCollectionMetafields(false);
     }
   };
 
@@ -1458,7 +1492,9 @@ export default function AdminMetafieldSetup() {
 
       const collectionsData = [{
         name: countryName,
-        imageUrl: meta.imageUrl
+        imageUrl: meta.imageUrl,
+        minPrice: meta.minPrice,
+        bestNetwork: meta.bestNetwork
       }];
 
       console.log(`Calling shopify-create-collections with:`, collectionsData);
@@ -1769,25 +1805,78 @@ export default function AdminMetafieldSetup() {
     
     try {
       // Prepare collection data with metadata
-      const collectionsData = newCollectionsNeeded.map(country => ({
-        name: country,
-        imageUrl: collectionMetadata[country]?.imageUrl || ''
-      }));
-
-      const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
-        body: { countries: collectionsData }
+      const collectionsData = newCollectionsNeeded.map(country => {
+        const meta = collectionMetadata[country];
+        return {
+          name: country,
+          imageUrl: meta?.imageUrl || '',
+          minPrice: meta?.minPrice,
+          bestNetwork: meta?.bestNetwork
+        };
       });
+
+      // BATCH PROCESSING: Split into batches of 25
+      const BATCH_SIZE = 25;
+      const totalBatches = Math.ceil(collectionsData.length / BATCH_SIZE);
       
-      if (error) {
-        console.error('❌ Edge function error:', error);
-        throw error;
+      console.log(`📦 Processing ${collectionsData.length} collections in ${totalBatches} batches of ${BATCH_SIZE}`);
+      
+      const allResults = {
+        created: [] as string[],
+        existing: [] as string[],
+        errors: [] as string[]
+      };
+
+      for (let i = 0; i < totalBatches; i++) {
+        const start = i * BATCH_SIZE;
+        const end = Math.min(start + BATCH_SIZE, collectionsData.length);
+        const batch = collectionsData.slice(start, end);
+        
+        console.log(`📤 Batch ${i + 1}/${totalBatches}: Processing collections ${start + 1}-${end}`);
+        
+        try {
+          const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
+            body: { countries: batch }
+          });
+          
+          if (error) {
+            console.error(`❌ Batch ${i + 1} error:`, error);
+            // Add all collections in this batch to errors
+            batch.forEach(c => allResults.errors.push(`${c.name}: ${error.message}`));
+          } else {
+            console.log(`✅ Batch ${i + 1} complete:`, data.results);
+            // Merge results
+            allResults.created.push(...(data.results.created || []));
+            allResults.existing.push(...(data.results.existing || []));
+            allResults.errors.push(...(data.results.errors || []));
+          }
+          
+          // Update progress
+          const processedCount = Math.min(end, collectionsData.length);
+          setCollectionsProgress({ current: processedCount, total: collectionsData.length });
+          
+          // Show progress toast
+          toast.info(`Batch ${i + 1}/${totalBatches} complete`, {
+            description: `Processed ${processedCount}/${collectionsData.length} collections`
+          });
+          
+          // Delay between batches to avoid rate limiting (except for last batch)
+          if (i < totalBatches - 1) {
+            console.log('⏳ Waiting 500ms before next batch...');
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+          
+        } catch (batchError) {
+          console.error(`❌ Batch ${i + 1} failed:`, batchError);
+          batch.forEach(c => allResults.errors.push(`${c.name}: ${batchError.message}`));
+        }
       }
       
-      console.log('✅ Collections created successfully:', data.results);
-      setCollectionsResults(data.results);
+      console.log('✅ All batches complete:', allResults);
+      setCollectionsResults(allResults);
       
-      toast.success('Collections Created!', {
-        description: `Created: ${data.results.created.length}, Already existed: ${data.results.existing.length}, Errors: ${data.results.errors.length}`
+      toast.success('Collections Creation Complete!', {
+        description: `Created: ${allResults.created.length}, Already existed: ${allResults.existing.length}, Errors: ${allResults.errors.length}`
       });
       
       // Re-run analysis to refresh the UI with updated data
@@ -2003,7 +2092,7 @@ export default function AdminMetafieldSetup() {
           </p>
           
             <div className="space-y-3">
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 <Button 
                   onClick={analyzeProductsForCollections}
                   disabled={isAnalyzing}
@@ -2011,6 +2100,16 @@ export default function AdminMetafieldSetup() {
                 >
                   {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                   Analyze Products & Discover Countries
+                </Button>
+                
+                <Button 
+                  onClick={createCollectionMetafieldDefinitions}
+                  disabled={isCreatingCollectionMetafields}
+                  variant={collectionMetafieldsCreated ? "outline" : "default"}
+                  size="sm"
+                >
+                  {isCreatingCollectionMetafields && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  {collectionMetafieldsCreated ? '✓ Metafield Definitions Created' : 'Create Collection Metafield Definitions'}
                 </Button>
                 
                 {discoveredCountries.length > 0 && (
@@ -2427,12 +2526,17 @@ export default function AdminMetafieldSetup() {
                 </Button>
               )}
               
-              {isCreatingCollections && (
-                <div className="space-y-2">
-                  <div className="text-sm">
-                    Creating collections... {collectionsProgress.current}/{collectionsProgress.total}
+              {/* Progress Bar */}
+              {isCreatingCollections && collectionsProgress && (
+                <div className="space-y-2 p-3 bg-muted rounded-lg">
+                  <div className="flex justify-between text-sm text-muted-foreground">
+                    <span>Creating collections...</span>
+                    <span className="font-medium">{collectionsProgress.current} / {collectionsProgress.total}</span>
                   </div>
-                  <Progress value={(collectionsProgress.current / collectionsProgress.total) * 100} />
+                  <Progress 
+                    value={(collectionsProgress.current / collectionsProgress.total) * 100} 
+                    className="h-2"
+                  />
                 </div>
               )}
               
