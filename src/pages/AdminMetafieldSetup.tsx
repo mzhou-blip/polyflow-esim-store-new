@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
@@ -140,6 +141,15 @@ export default function AdminMetafieldSetup() {
   const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
   const [singleCountries, setSingleCountries] = useState<string[]>([]);
   const [multiRegionCountries, setMultiRegionCountries] = useState<string[]>([]);
+  
+  // Store collection metadata derived from products
+  const [collectionMetadata, setCollectionMetadata] = useState<Record<string, {
+    imageUrl: string;
+    minPrice: number;
+    currency: string;
+    bestNetwork: string;
+    productCount: number;
+  }>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const setupStorefrontAccess = async () => {
@@ -1487,6 +1497,71 @@ export default function AdminMetafieldSetup() {
       console.log(`   Sample countries: ${discoveredCountriesList.slice(0, 5).join(', ')}...`);
       setDiscoveredCountries(discoveredCountriesList);
       
+      // ============= STEP 2.5: Calculate Collection Metadata from Products =============
+      console.log('📊 STEP 2.5: Calculating collection metadata from products...');
+      const metadata: Record<string, {
+        imageUrl: string;
+        minPrice: number;
+        currency: string;
+        bestNetwork: string;
+        productCount: number;
+      }> = {};
+
+      discoveredCountriesList.forEach(tag => {
+        // Find all products with this tag
+        const productsInCollection = allProducts.filter(p => 
+          p.node.tags?.some((t: string) => t === tag)
+        );
+
+        if (productsInCollection.length > 0) {
+          // Get image from first product
+          const firstProduct = productsInCollection[0].node;
+          const imageUrl = firstProduct.images?.edges?.[0]?.node?.url || '';
+
+          // Find minimum price
+          const prices = productsInCollection.map(p => 
+            parseFloat(p.node.priceRange?.minVariantPrice?.amount || '0')
+          );
+          const minPrice = Math.min(...prices);
+          const currency = firstProduct.priceRange?.minVariantPrice?.currencyCode || 'USD';
+
+          // Find best network (5G > 4G > 3G)
+          let bestNetwork = '3G';
+          productsInCollection.forEach(p => {
+            const networkCoverageField = p.node.metafields?.find((m: any) => m.key === 'network_coverage');
+            if (networkCoverageField) {
+              try {
+                const coverage = JSON.parse(networkCoverageField.value);
+                if (Array.isArray(coverage)) {
+                  coverage.forEach((net: any) => {
+                    if (net.operatorList) {
+                      net.operatorList.forEach((op: any) => {
+                        if (op.networkType?.includes('5G')) bestNetwork = '5G';
+                        else if (op.networkType?.includes('4G') && bestNetwork !== '5G') bestNetwork = '4G';
+                      });
+                    }
+                  });
+                }
+              } catch (e) {
+                console.error('Error parsing network coverage:', e);
+              }
+            }
+          });
+
+          metadata[tag] = {
+            imageUrl,
+            minPrice,
+            currency,
+            bestNetwork,
+            productCount: productsInCollection.length
+          };
+        }
+      });
+
+      console.log(`✅ STEP 2.5 COMPLETE: Calculated metadata for ${Object.keys(metadata).length} collections`);
+      console.log('   Sample metadata:', Object.entries(metadata).slice(0, 2));
+      setCollectionMetadata(metadata);
+      
       // ============= STEP 3: Fetch Existing Collections from Shopify =============
       console.log('📚 STEP 3: Fetching existing collections from Shopify...');
       const { data: collectionsData, error: collectionsError } = await supabase.functions.invoke(
@@ -1625,8 +1700,14 @@ export default function AdminMetafieldSetup() {
     console.log(`🚀 Creating ${newCollectionsNeeded.length} new Smart Collections...`);
     
     try {
+      // Prepare collection data with metadata
+      const collectionsData = newCollectionsNeeded.map(country => ({
+        name: country,
+        imageUrl: collectionMetadata[country]?.imageUrl || ''
+      }));
+
       const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
-        body: { countries: newCollectionsNeeded }
+        body: { countries: collectionsData }
       });
       
       if (error) {
@@ -1941,6 +2022,10 @@ export default function AdminMetafieldSetup() {
                                 <TableRow>
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Country</TableHead>
+                                  <TableHead>Preview</TableHead>
+                                  <TableHead>Starting Price</TableHead>
+                                  <TableHead>Network</TableHead>
+                                  <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
@@ -1951,11 +2036,30 @@ export default function AdminMetafieldSetup() {
                                   const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
+                                  const meta = collectionMetadata[country];
                                   
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                                       <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell>
+                                        {meta?.imageUrl ? (
+                                          <img src={meta.imageUrl} alt={country} className="h-10 w-10 object-cover rounded" />
+                                        ) : (
+                                          <div className="h-10 w-10 bg-muted rounded flex items-center justify-center">
+                                            <Globe className="h-5 w-5 text-muted-foreground" />
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      </TableCell>
+                                      <TableCell>
+                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.productCount}` : '-'}
+                                      </TableCell>
                                       <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
                                         {country}
                                       </TableCell>
@@ -2008,6 +2112,10 @@ export default function AdminMetafieldSetup() {
                                 <TableRow>
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Region</TableHead>
+                                  <TableHead>Preview</TableHead>
+                                  <TableHead>Starting Price</TableHead>
+                                  <TableHead>Network</TableHead>
+                                  <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
@@ -2018,11 +2126,30 @@ export default function AdminMetafieldSetup() {
                                   const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
+                                  const meta = collectionMetadata[country];
                                   
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                                       <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell>
+                                        {meta?.imageUrl ? (
+                                          <img src={meta.imageUrl} alt={country} className="h-10 w-10 object-cover rounded" />
+                                        ) : (
+                                          <div className="h-10 w-10 bg-muted rounded flex items-center justify-center">
+                                            <Globe2 className="h-5 w-5 text-primary" />
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      </TableCell>
+                                      <TableCell>
+                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.productCount}` : '-'}
+                                      </TableCell>
                                       <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
                                         {country}
                                       </TableCell>
