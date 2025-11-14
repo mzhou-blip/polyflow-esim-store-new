@@ -47,7 +47,7 @@ const Index = () => {
         regionCodes: [regionKey],
         coverage: [],
         products: [], // Collections don't need to store products for home page
-        productCount: collection.node.productsCount || 0,
+        productCount: collection.node.productsCount?.count || 0,
         minPrice,
         isMultiRegion,
         countryCount: isMultiRegion ? 10 : 1, // Simplified logic
