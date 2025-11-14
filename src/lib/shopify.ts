@@ -87,9 +87,6 @@ export interface ShopifyCollection {
       url: string;
       altText: string | null;
     };
-    productsCount: {
-      count: number;
-    };
     minPrice?: {
       value: string;
     };
@@ -544,9 +541,6 @@ export const COLLECTIONS_QUERY = `
           image {
             url
             altText
-          }
-          productsCount {
-            count
           }
           minPrice: metafield(namespace: "custom", key: "min_price") {
             value

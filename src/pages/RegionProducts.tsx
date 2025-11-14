@@ -13,8 +13,8 @@ export default function RegionProducts() {
   const { regionKey } = useParams<{ regionKey: string }>();
   const navigate = useNavigate();
   
-  // Convert regionKey to collection handle (e.g., "united-states" -> "united-states-esims")
-  const collectionHandle = regionKey ? `${regionKey}-esims` : '';
+  // Use the collection handle directly from URL (no transformation needed)
+  const collectionHandle = regionKey || '';
   
   const { products, hasNextPage, isLoading, isFetchingMore, fetchMore } = useCollectionProducts(collectionHandle, 50);
   
