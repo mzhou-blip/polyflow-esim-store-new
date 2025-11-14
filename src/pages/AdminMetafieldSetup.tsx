@@ -1565,9 +1565,22 @@ export default function AdminMetafieldSetup() {
         );
 
         if (productsInCollection.length > 0) {
-          // Get image from first product
-          const firstProduct = productsInCollection[0].node;
-          const productImageUrl = firstProduct.images?.edges?.[0]?.node?.url || '';
+          // Prioritize single-country products for collection images
+          // Filter to find products with only ONE country in their region codes
+          const singleCountryProducts = productsInCollection.filter(p => {
+            const regionCodesValue = p.node.regionCodes?.value || '';
+            const countryCodeCount = regionCodesValue.split(',').filter(code => code.trim()).length;
+            return countryCodeCount === 1;
+          });
+
+          // Use single-country product if available, otherwise fall back to first product
+          const productForImage = singleCountryProducts.length > 0 
+            ? singleCountryProducts[0].node 
+            : productsInCollection[0].node;
+
+          console.log(`   📸 Collection "${tag}": Using image from ${singleCountryProducts.length > 0 ? 'single-country' : 'multi-region'} product (${productForImage.title})`);
+
+          const productImageUrl = productForImage.images?.edges?.[0]?.node?.url || '';
 
           // Determine collection type and appropriate image
           const isGlobal = tag === 'Global';
@@ -1579,7 +1592,7 @@ export default function AdminMetafieldSetup() {
             // Multi-region uses Wikimedia regional maps
             imageUrl = getCollectionImageUrl(tag, false, productImageUrl);
           } else {
-            // Global and single countries: Use first product's image
+            // Global and single countries: Use product image (prioritizing single-country products)
             imageUrl = productImageUrl;
           }
 
@@ -1588,7 +1601,7 @@ export default function AdminMetafieldSetup() {
             parseFloat(p.node.priceRange?.minVariantPrice?.amount || '0')
           );
           const minPrice = Math.min(...prices);
-          const currency = firstProduct.priceRange?.minVariantPrice?.currencyCode || 'USD';
+          const currency = productForImage.priceRange?.minVariantPrice?.currencyCode || 'USD';
 
           // Find best network (5G > 4G > 3G) - using helper function
           let bestNetwork = '3G';
