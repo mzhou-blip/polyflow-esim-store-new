@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED } from '@/lib/shopify';
 import { generateProductImageUrl } from '@/lib/productDataUtils';
@@ -138,6 +138,8 @@ export default function AdminMetafieldSetup() {
     handle: string;
   }>>([]);
   const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
+  const [singleCountries, setSingleCountries] = useState<string[]>([]);
+  const [multiRegionCountries, setMultiRegionCountries] = useState<string[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const setupStorefrontAccess = async () => {
@@ -1498,6 +1500,7 @@ export default function AdminMetafieldSetup() {
       
       const allExistingCollections = collectionsData?.collections || [];
       console.log(`✅ STEP 3 COMPLETE: Found ${allExistingCollections.length} total collections in Shopify`);
+      console.log('📋 Raw collections data:', JSON.stringify(allExistingCollections, null, 2));
       setExistingCollections(allExistingCollections);
       
       // ============= STEP 4: Identify Existing eSIM Collections =============
@@ -1511,6 +1514,7 @@ export default function AdminMetafieldSetup() {
       
       // Extract country names from existing eSIM collections
       const existingCountriesSet = new Set<string>();
+      console.log('🔍 Existing eSIM collections:', JSON.stringify(existingEsimCollections, null, 2));
       
       existingEsimCollections.forEach((collection: any) => {
         // Method 1: Extract from handle: "esim-united-states" -> "United States"
@@ -1544,10 +1548,43 @@ export default function AdminMetafieldSetup() {
       );
       
       console.log(`✅ STEP 5 COMPLETE: ${newCollectionsNeededList.length} new collections need to be created`);
+      console.log(`   🔢 Breakdown: ${discoveredCountriesList.length} total - ${existingCountriesSet.size} existing = ${newCollectionsNeededList.length} needed`);
+      
+      // If user says there are NO collections but we think some exist, log the discrepancy
+      if (allExistingCollections.length === 0 && newCollectionsNeededList.length !== discoveredCountriesList.length) {
+        console.warn('⚠️ DISCREPANCY: No collections found but some countries marked as existing!');
+        console.warn('   This indicates a logic bug. All countries should need creation.');
+        // Force all to be "needs creation"
+        setNewCollectionsNeeded(discoveredCountriesList);
+      } else {
+        setNewCollectionsNeeded(newCollectionsNeededList);
+      }
+      
       if (newCollectionsNeededList.length > 0) {
         console.log(`   Sample new collections: ${newCollectionsNeededList.slice(0, 5).join(', ')}...`);
       }
-      setNewCollectionsNeeded(newCollectionsNeededList);
+      
+      // ============= STEP 6: Categorize Countries into Single vs Multi-Region =============
+      console.log('📂 STEP 6: Categorizing countries...');
+      const multiRegionKeywords = [
+        'Africa', 'Asia', 'Europe', 'Caribbean', 'Central America', 
+        'Middle East', 'North America', 'South America', 'Oceania',
+        'Global', 'Regional', 'Worldwide'
+      ];
+
+      const singleCountriesList = discoveredCountriesList.filter(country => 
+        !multiRegionKeywords.some(keyword => country.includes(keyword))
+      );
+
+      const multiRegionCountriesList = discoveredCountriesList.filter(country => 
+        multiRegionKeywords.some(keyword => country.includes(keyword))
+      );
+
+      setSingleCountries(singleCountriesList);
+      setMultiRegionCountries(multiRegionCountriesList);
+
+      console.log(`   📍 Single Countries: ${singleCountriesList.length}`);
+      console.log(`   🌍 Multi-Region: ${multiRegionCountriesList.length}`);
       
       // ============= FINAL SUMMARY =============
       console.log('═══════════════════════════════════════');
@@ -1887,29 +1924,30 @@ export default function AdminMetafieldSetup() {
                     </>
                   )}
                   
-                  {/* Detailed Countries Table */}
-                  {discoveredCountries.length > 0 && (
+                  {/* Single Countries Table */}
+                  {singleCountries.length > 0 && (
                     <>
                       <Separator />
                       <div>
                         <div className="text-sm font-medium flex items-center gap-2 mb-3">
-                          <FileJson className="w-4 h-4" />
-                          All Discovered Countries ({discoveredCountries.length})
+                          <Globe className="w-4 h-4" />
+                          Single Countries ({singleCountries.length})
                         </div>
                         
                         <div className="border rounded-lg overflow-hidden">
-                          <div className="max-h-[400px] overflow-y-auto">
+                          <div className="max-h-[300px] overflow-y-auto">
                             <Table>
-                              <TableHeader className="sticky top-0 bg-background">
+                              <TableHeader className="sticky top-0 bg-background z-10">
                                 <TableRow>
                                   <TableHead className="w-12">#</TableHead>
-                                  <TableHead>Country/Region</TableHead>
+                                  <TableHead>Country</TableHead>
+                                  <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
-                                {discoveredCountries.map((country, index) => {
+                                {singleCountries.map((country, index) => {
                                   const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
@@ -1918,6 +1956,9 @@ export default function AdminMetafieldSetup() {
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                                       <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
+                                        {country}
+                                      </TableCell>
                                       <TableCell className="text-xs text-muted-foreground font-mono">
                                         {handle}
                                       </TableCell>
@@ -1943,16 +1984,75 @@ export default function AdminMetafieldSetup() {
                         </div>
                         
                         <div className="mt-2 text-xs text-muted-foreground">
-                          <div className="flex gap-4">
-                            <div className="flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3 text-green-600" />
-                              <span>{discoveredCountries.length - newCollectionsNeeded.length} Collections Already Exist</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Plus className="w-3 h-3 text-orange-600" />
-                              <span>{newCollectionsNeeded.length} Need to be Created</span>
-                            </div>
+                          {singleCountries.filter(c => !newCollectionsNeeded.includes(c)).length} created, {' '}
+                          {singleCountries.filter(c => newCollectionsNeeded.includes(c)).length} need creation
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Multi-Region Collections Table */}
+                  {multiRegionCountries.length > 0 && (
+                    <>
+                      <Separator />
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-2 mb-3">
+                          <Globe2 className="w-4 h-4" />
+                          Multi-Region Collections ({multiRegionCountries.length})
+                        </div>
+                        
+                        <div className="border rounded-lg overflow-hidden">
+                          <div className="max-h-[300px] overflow-y-auto">
+                            <Table>
+                              <TableHeader className="sticky top-0 bg-background z-10">
+                                <TableRow>
+                                  <TableHead className="w-12">#</TableHead>
+                                  <TableHead>Region</TableHead>
+                                  <TableHead>Tag Used</TableHead>
+                                  <TableHead>Collection Handle</TableHead>
+                                  <TableHead className="text-center">Status</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {multiRegionCountries.map((country, index) => {
+                                  const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                                  const handle = `esim-${slug}`;
+                                  const hasCollection = !newCollectionsNeeded.includes(country);
+                                  
+                                  return (
+                                    <TableRow key={index}>
+                                      <TableCell className="text-muted-foreground">{index + 1}</TableCell>
+                                      <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
+                                        {country}
+                                      </TableCell>
+                                      <TableCell className="text-xs text-muted-foreground font-mono">
+                                        {handle}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>Created</span>
+                                          </div>
+                                        ) : (
+                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Needs Creation</span>
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
+                              </TableBody>
+                            </Table>
                           </div>
+                        </div>
+                        
+                        <div className="mt-2 text-xs text-muted-foreground">
+                          {multiRegionCountries.filter(c => !newCollectionsNeeded.includes(c)).length} created, {' '}
+                          {multiRegionCountries.filter(c => newCollectionsNeeded.includes(c)).length} need creation
                         </div>
                       </div>
                     </>
