@@ -530,8 +530,12 @@ export const CART_BUYER_IDENTITY_UPDATE_MUTATION = `
 
 // Fetch all collections with metafields
 export const COLLECTIONS_QUERY = `
-  query GetCollections($first: Int!) {
-    collections(first: $first) {
+  query GetCollections($first: Int!, $after: String) {
+    collections(first: $first, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       edges {
         node {
           id

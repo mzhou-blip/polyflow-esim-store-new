@@ -4,22 +4,38 @@ import { toast } from 'sonner';
 
 export function useShopifyCollections(limit: number = 250) {
   return useQuery({
-    queryKey: ['shopify-collections', limit],
+    queryKey: ['shopify-collections'],
     queryFn: async () => {
       try {
-        const data = await storefrontApiRequest(COLLECTIONS_QUERY, { first: limit });
+        let allCollections: ShopifyCollection[] = [];
+        let hasNextPage = true;
+        let cursor: string | null = null;
+        let pageCount = 0;
         
-        if (!data?.data?.collections?.edges) {
-          throw new Error('Failed to fetch collections');
-        }
+        while (hasNextPage) {
+          pageCount++;
+          const data = await storefrontApiRequest(COLLECTIONS_QUERY, { 
+            first: 250,
+            after: cursor 
+          });
+          
+          if (!data?.data?.collections) {
+            throw new Error('Failed to fetch collections');
+          }
 
-        const collections = data.data.collections.edges as ShopifyCollection[];
+          const page = data.data.collections;
+          allCollections = [...allCollections, ...page.edges];
+          
+          hasNextPage = page.pageInfo?.hasNextPage || false;
+          cursor = page.pageInfo?.endCursor || null;
+        }
         
         console.group('🏷️ Collections Fetched');
-        console.log(`📦 Total collections: ${collections.length}`);
+        console.log(`📄 Pages fetched: ${pageCount}`);
+        console.log(`📦 Total collections: ${allCollections.length}`);
         
         // Sample first 3 collections for inspection
-        collections.slice(0, 3).forEach((collection, index) => {
+        allCollections.slice(0, 3).forEach((collection, index) => {
           console.group(`Collection ${index + 1}: ${collection.node.title}`);
           console.log('Handle:', collection.node.handle);
           console.log('Min Price:', collection.node.minPrice?.value || 'N/A');
@@ -30,7 +46,7 @@ export function useShopifyCollections(limit: number = 250) {
         
         console.groupEnd();
 
-        return collections;
+        return allCollections;
       } catch (error) {
         console.error('❌ Failed to fetch collections:', error);
         toast.error('Failed to load collections', {
