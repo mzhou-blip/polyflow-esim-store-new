@@ -10,7 +10,7 @@ export const REGIONAL_IMAGES: Record<string, string> = {
   'Caribbean': 'https://upload.wikimedia.org/wikipedia/commons/9/9f/Map_of_the_Caribbean.png',
   'Central America': 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Central_America_%28orthographic_projection%29.svg/1200px-Central_America_%28orthographic_projection%29.svg.png',
   'Middle East': 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Middle_East_%28orthographic_projection%29.svg/1200px-Middle_East_%28orthographic_projection%29.svg.png',
-  'North America': 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Orthographic_Projection_of_North_America.png',
+  'North America': 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/Northern_America_including_Mexico_%28orthographic_projection%29.svg/1200px-Northern_America_including_Mexico_%28orthographic_projection%29.svg.png',
   'South America': 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/South_America_%28orthographic_projection%29.svg/1200px-South_America_%28orthographic_projection%29.svg.png',
   'Oceania': 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Oceania_%28orthographic_projection%29.svg/1200px-Oceania_%28orthographic_projection%29.svg.png',
 };
