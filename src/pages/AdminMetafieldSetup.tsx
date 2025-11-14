@@ -1887,12 +1887,83 @@ export default function AdminMetafieldSetup() {
                     </>
                   )}
                   
-                  {newCollectionsNeeded.length === 0 && (
+                  {/* Detailed Countries Table */}
+                  {discoveredCountries.length > 0 && (
                     <>
                       <Separator />
-                      <div className="text-sm text-center py-3 text-green-600 flex items-center justify-center gap-2">
-                        <CheckCircle2 className="w-5 h-5" />
-                        All collections already exist! No new collections needed.
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-2 mb-3">
+                          <FileJson className="w-4 h-4" />
+                          All Discovered Countries ({discoveredCountries.length})
+                        </div>
+                        
+                        <div className="border rounded-lg overflow-hidden">
+                          <div className="max-h-[400px] overflow-y-auto">
+                            <Table>
+                              <TableHeader className="sticky top-0 bg-background">
+                                <TableRow>
+                                  <TableHead className="w-12">#</TableHead>
+                                  <TableHead>Country/Region</TableHead>
+                                  <TableHead>Collection Handle</TableHead>
+                                  <TableHead className="text-center">Status</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {discoveredCountries.map((country, index) => {
+                                  const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                                  const handle = `esim-${slug}`;
+                                  const hasCollection = !newCollectionsNeeded.includes(country);
+                                  
+                                  return (
+                                    <TableRow key={index}>
+                                      <TableCell className="text-muted-foreground">{index + 1}</TableCell>
+                                      <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell className="text-xs text-muted-foreground font-mono">
+                                        {handle}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>Created</span>
+                                          </div>
+                                        ) : (
+                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Needs Creation</span>
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        </div>
+                        
+                        <div className="mt-2 text-xs text-muted-foreground">
+                          <div className="flex gap-4">
+                            <div className="flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3 text-green-600" />
+                              <span>{discoveredCountries.length - newCollectionsNeeded.length} Collections Already Exist</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Plus className="w-3 h-3 text-orange-600" />
+                              <span>{newCollectionsNeeded.length} Need to be Created</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  
+                  {newCollectionsNeeded.length === 0 && discoveredCountries.length > 0 && (
+                    <>
+                      <Separator />
+                      <div className="text-sm text-green-600 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-3 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>All collections already exist! ✅ Your store is fully set up with {discoveredCountries.length} country collections.</span>
                       </div>
                     </>
                   )}
