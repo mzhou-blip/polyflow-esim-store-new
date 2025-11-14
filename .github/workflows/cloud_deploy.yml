@@ -1,0 +1,56 @@
+name: Build Image and Deploy to Cloud Run
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  PROJECT_ID: enterprise-esim-468123
+  REGION: us-central1
+  REPOSITORY: roam-retail-esim             # Artifact Registry Repo Name
+  IMAGE_NAME: roam-retail-esim-shopify
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v4
+
+    - name: Authenticate to GCP with Workload Identity Federation
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: 'projects/139609455702/locations/global/workloadIdentityPools/github-pool/providers/github-provider'
+        service_account: 'github-actions@enterprise-esim-468123.iam.gserviceaccount.com'
+
+    - name: Configure Docker to use gcloud credential helper for Artifact Registry
+      run: |
+        gcloud auth configure-docker ${REGION}-docker.pkg.dev
+
+    - name: Build Docker image with build args
+      run: |
+        docker build \
+          --build-arg VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }} \
+          --build-arg VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }} \
+          -t ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE_NAME}:${GITHUB_REF_NAME} .
+
+    - name: Push Docker image to Artifact Registry
+      run: |
+        docker push ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE_NAME}:${GITHUB_REF_NAME}
+
+    - name: Deploy to Cloud Run
+      run: |
+        gcloud run deploy ${IMAGE_NAME} \
+          --image=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE_NAME}:${GITHUB_REF_NAME} \
+          --region=${REGION} \
+          --platform=managed \
+          --allow-unauthenticated \
+          --port=8080 \
+          --project=${PROJECT_ID}
