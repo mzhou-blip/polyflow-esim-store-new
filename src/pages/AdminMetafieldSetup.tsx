@@ -7,8 +7,8 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
-import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED } from '@/lib/shopify';
-import { generateProductImageUrl } from '@/lib/productDataUtils';
+import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, ShopifyProduct } from '@/lib/shopify';
+import { generateProductImageUrl, getBestNetworkType } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { getCollectionImageUrl, getFlagImageUrl, REGIONAL_IMAGES } from '@/lib/regionalImages';
 
@@ -94,6 +94,9 @@ export default function AdminMetafieldSetup() {
   
   // Full sync states
   const [isSyncing, setIsSyncing] = useState(false);
+  
+  // Per-row collection creation state
+  const [creatingCollectionCountry, setCreatingCollectionCountry] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState({ 
     phase: 0, 
     phaseName: '', 
@@ -1440,6 +1443,52 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  /**
+   * Create a single collection for a specific country/region
+   */
+  const createSingleCollection = async (countryName: string) => {
+    console.log(`🚀 Creating collection for: ${countryName}`);
+    setCreatingCollectionCountry(countryName);
+    
+    try {
+      const meta = collectionMetadata[countryName];
+      if (!meta) {
+        throw new Error(`No metadata found for ${countryName}`);
+      }
+
+      const collectionsData = [{
+        name: countryName,
+        imageUrl: meta.imageUrl
+      }];
+
+      console.log(`Calling shopify-create-collections with:`, collectionsData);
+
+      const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
+        body: { countries: collectionsData }
+      });
+      
+      if (error) {
+        console.error('Edge function error:', error);
+        throw error;
+      }
+      
+      console.log('Edge function response:', data);
+      toast.success(`Collection created for ${countryName}`);
+      
+      // Refresh analysis to update the "Status" column
+      console.log('Refreshing analysis...');
+      await analyzeProductsForCollections();
+      
+    } catch (error) {
+      console.error('Error creating collection:', error);
+      toast.error(`Failed to create collection for ${countryName}`, {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setCreatingCollectionCountry(null);
+    }
+  };
+
   const analyzeProductsForCollections = async () => {
     setIsAnalyzing(true);
     console.log('🚀 Starting comprehensive product and collection analysis...');
@@ -1524,33 +1573,14 @@ export default function AdminMetafieldSetup() {
           const isGlobal = tag === 'Global';
           const isMultiRegion = ['Europe', 'Asia', 'Africa', 'Caribbean', 'Central America', 'Middle East', 'North America', 'South America', 'Oceania'].includes(tag);
           
+          // Option A: Use product images for all collection types (simplest approach)
           let imageUrl: string;
-          if (isGlobal) {
-            // Global uses product image
-            imageUrl = productImageUrl;
-          } else if (isMultiRegion) {
+          if (isMultiRegion) {
             // Multi-region uses Wikimedia regional maps
             imageUrl = getCollectionImageUrl(tag, false, productImageUrl);
           } else {
-            // Single country uses Flagpedia (need to get country code from metafield)
-            const regionCodeField = firstProduct.metafields?.find((m: any) => m.key === 'region_code');
-            if (regionCodeField?.value) {
-              try {
-                const regionCode = JSON.parse(regionCodeField.value);
-                // For single countries, region_code is usually a 2-letter country code
-                if (typeof regionCode === 'string' && regionCode.length === 2) {
-                  imageUrl = getFlagImageUrl(regionCode);
-                } else {
-                  // Fallback to product image if we can't parse country code
-                  imageUrl = productImageUrl;
-                }
-              } catch (e) {
-                imageUrl = productImageUrl;
-              }
-            } else {
-              // Fallback to product image
-              imageUrl = productImageUrl;
-            }
+            // Global and single countries: Use first product's image
+            imageUrl = productImageUrl;
           }
 
           // Find minimum price
@@ -1560,28 +1590,18 @@ export default function AdminMetafieldSetup() {
           const minPrice = Math.min(...prices);
           const currency = firstProduct.priceRange?.minVariantPrice?.currencyCode || 'USD';
 
-          // Find best network (5G > 4G > 3G)
+          // Find best network (5G > 4G > 3G) - using helper function
           let bestNetwork = '3G';
-          productsInCollection.forEach(p => {
-            const networkCoverageField = p.node.metafields?.find((m: any) => m.key === 'network_coverage');
-            if (networkCoverageField) {
-              try {
-                const coverage = JSON.parse(networkCoverageField.value);
-                if (Array.isArray(coverage)) {
-                  coverage.forEach((net: any) => {
-                    if (net.operatorList) {
-                      net.operatorList.forEach((op: any) => {
-                        if (op.networkType?.includes('5G')) bestNetwork = '5G';
-                        else if (op.networkType?.includes('4G') && bestNetwork !== '5G') bestNetwork = '4G';
-                      });
-                    }
-                  });
-                }
-              } catch (e) {
-                console.error('Error parsing network coverage:', e);
-              }
+          for (const p of productsInCollection) {
+            const networkType = getBestNetworkType(p as ShopifyProduct);
+            
+            if (networkType === '5G') {
+              bestNetwork = '5G';
+              break; // Found best, exit early
+            } else if (networkType === '4G' && bestNetwork !== '5G') {
+              bestNetwork = '4G';
             }
-          });
+          }
 
           metadata[tag] = {
             imageUrl,
@@ -2178,6 +2198,7 @@ export default function AdminMetafieldSetup() {
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -2228,6 +2249,23 @@ export default function AdminMetafieldSetup() {
                                           </div>
                                         )}
                                       </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => createSingleCollection(country)}
+                                            disabled={creatingCollectionCountry === country}
+                                          >
+                                            {creatingCollectionCountry === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            Create
+                                          </Button>
+                                        )}
+                                      </TableCell>
                                     </TableRow>
                                   );
                                 })}
@@ -2268,6 +2306,7 @@ export default function AdminMetafieldSetup() {
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -2316,6 +2355,23 @@ export default function AdminMetafieldSetup() {
                                             <Plus className="w-3.5 h-3.5" />
                                             <span>Needs Creation</span>
                                           </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => createSingleCollection(country)}
+                                            disabled={creatingCollectionCountry === country}
+                                          >
+                                            {creatingCollectionCountry === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            Create
+                                          </Button>
                                         )}
                                       </TableCell>
                                     </TableRow>
