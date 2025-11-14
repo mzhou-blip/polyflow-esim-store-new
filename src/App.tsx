@@ -10,6 +10,7 @@ import { useCartStore } from "@/stores/cartStore";
 import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import RegionProducts from "./pages/RegionProducts";
+import CollectionProducts from "./pages/CollectionProducts";
 import Auth from "./pages/Auth";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
@@ -78,6 +79,7 @@ const App = () => {
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/region/:regionKey" element={<RegionProducts />} />
+              <Route path="/collection/:collectionHandle" element={<CollectionProducts />} />
               <Route path="/product/:handle" element={<ProductDetail />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
