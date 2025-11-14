@@ -23,7 +23,6 @@ Deno.serve(async (req) => {
               id
               title
               handle
-              ruleSet
             }
           }
         }
