@@ -5,11 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2 } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED } from '@/lib/shopify';
 import { generateProductImageUrl } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
+import { getCollectionImageUrl, getFlagImageUrl, REGIONAL_IMAGES } from '@/lib/regionalImages';
 
 interface JsonProduct {
   code: string;
@@ -151,6 +152,7 @@ export default function AdminMetafieldSetup() {
     productCount: number;
   }>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [showImagePreview, setShowImagePreview] = useState(false);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -1516,7 +1518,40 @@ export default function AdminMetafieldSetup() {
         if (productsInCollection.length > 0) {
           // Get image from first product
           const firstProduct = productsInCollection[0].node;
-          const imageUrl = firstProduct.images?.edges?.[0]?.node?.url || '';
+          const productImageUrl = firstProduct.images?.edges?.[0]?.node?.url || '';
+
+          // Determine collection type and appropriate image
+          const isGlobal = tag === 'Global';
+          const isMultiRegion = ['Europe', 'Asia', 'Africa', 'Caribbean', 'Central America', 'Middle East', 'North America', 'South America', 'Oceania'].includes(tag);
+          
+          let imageUrl: string;
+          if (isGlobal) {
+            // Global uses product image
+            imageUrl = productImageUrl;
+          } else if (isMultiRegion) {
+            // Multi-region uses Wikimedia regional maps
+            imageUrl = getCollectionImageUrl(tag, false, productImageUrl);
+          } else {
+            // Single country uses Flagpedia (need to get country code from metafield)
+            const regionCodeField = firstProduct.metafields?.find((m: any) => m.key === 'region_code');
+            if (regionCodeField?.value) {
+              try {
+                const regionCode = JSON.parse(regionCodeField.value);
+                // For single countries, region_code is usually a 2-letter country code
+                if (typeof regionCode === 'string' && regionCode.length === 2) {
+                  imageUrl = getFlagImageUrl(regionCode);
+                } else {
+                  // Fallback to product image if we can't parse country code
+                  imageUrl = productImageUrl;
+                }
+              } catch (e) {
+                imageUrl = productImageUrl;
+              }
+            } else {
+              // Fallback to product image
+              imageUrl = productImageUrl;
+            }
+          }
 
           // Find minimum price
           const prices = productsInCollection.map(p => 
@@ -1935,14 +1970,128 @@ export default function AdminMetafieldSetup() {
           </p>
           
             <div className="space-y-3">
-              <Button 
-                onClick={analyzeProductsForCollections}
-                disabled={isAnalyzing}
-                variant="outline"
-              >
-                {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Analyze Products & Discover Countries
-              </Button>
+              <div className="flex gap-2">
+                <Button 
+                  onClick={analyzeProductsForCollections}
+                  disabled={isAnalyzing}
+                  variant="outline"
+                >
+                  {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Analyze Products & Discover Countries
+                </Button>
+                
+                {discoveredCountries.length > 0 && (
+                  <Button 
+                    onClick={() => setShowImagePreview(!showImagePreview)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Image className="w-4 h-4 mr-2" />
+                    {showImagePreview ? 'Hide' : 'Preview'} Collection Images
+                  </Button>
+                )}
+              </div>
+              
+              {/* Image Preview Section */}
+              {showImagePreview && discoveredCountries.length > 0 && (
+                <div className="border rounded-lg p-4 bg-card space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold flex items-center gap-2">
+                      <Image className="w-4 h-4" />
+                      Collection Images Preview
+                    </h3>
+                    <Badge variant="outline">{Object.keys(collectionMetadata).length} Collections</Badge>
+                  </div>
+                  
+                  {/* Multi-Region Images */}
+                  <div>
+                    <h4 className="text-xs font-medium text-muted-foreground mb-2">Multi-Region Collections (Wikimedia)</h4>
+                    <div className="grid grid-cols-3 gap-3">
+                      {Object.entries(REGIONAL_IMAGES).map(([region, url]) => {
+                        const meta = collectionMetadata[region];
+                        return (
+                          <div key={region} className="border rounded-lg overflow-hidden bg-background">
+                            <div className="aspect-video bg-muted relative">
+                              <img 
+                                src={url} 
+                                alt={region}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.src = 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?w=800&h=600&fit=crop';
+                                }}
+                              />
+                            </div>
+                            <div className="p-2 space-y-1">
+                              <div className="text-xs font-medium">{region}</div>
+                              {meta && (
+                                <div className="text-xs text-muted-foreground">
+                                  {meta.productCount} plans · From ${meta.minPrice.toFixed(2)} · {meta.bestNetwork}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  
+                  {/* Global Collection */}
+                  {collectionMetadata['Global'] && (
+                    <div>
+                      <h4 className="text-xs font-medium text-muted-foreground mb-2">Global Collection (Product Image)</h4>
+                      <div className="border rounded-lg overflow-hidden bg-background max-w-xs">
+                        <div className="aspect-video bg-muted relative">
+                          <img 
+                            src={collectionMetadata['Global'].imageUrl} 
+                            alt="Global"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="p-2 space-y-1">
+                          <div className="text-xs font-medium">Global</div>
+                          <div className="text-xs text-muted-foreground">
+                            {collectionMetadata['Global'].productCount} plans · 
+                            From ${collectionMetadata['Global'].minPrice.toFixed(2)} · 
+                            {collectionMetadata['Global'].bestNetwork}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Sample Single Countries (First 6) */}
+                  {singleCountries.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                        Sample Single Countries (Flagpedia) - Showing {Math.min(6, singleCountries.length)} of {singleCountries.length}
+                      </h4>
+                      <div className="grid grid-cols-6 gap-3">
+                        {singleCountries.slice(0, 6).map((country) => {
+                          const meta = collectionMetadata[country];
+                          return meta ? (
+                            <div key={country} className="border rounded-lg overflow-hidden bg-background">
+                              <div className="aspect-video bg-muted relative">
+                                <img 
+                                  src={meta.imageUrl} 
+                                  alt={country}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.src = 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?w=800&h=600&fit=crop';
+                                  }}
+                                />
+                              </div>
+                              <div className="p-2">
+                                <div className="text-xs font-medium truncate">{country}</div>
+                                <div className="text-xs text-muted-foreground">{meta.productCount} plans</div>
+                              </div>
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               
               {/* Analysis Results - Preview */}
               {discoveredCountries.length > 0 && (
