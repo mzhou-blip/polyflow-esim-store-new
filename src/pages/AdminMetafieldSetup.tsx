@@ -123,6 +123,17 @@ export default function AdminMetafieldSetup() {
   const [isCreatingOrderMetafields, setIsCreatingOrderMetafields] = useState(false);
   const [orderMetafieldsCreated, setOrderMetafieldsCreated] = useState(false);
 
+  // Collections management states
+  const [isCreatingCollections, setIsCreatingCollections] = useState(false);
+  const [collectionsProgress, setCollectionsProgress] = useState({ current: 0, total: 0 });
+  const [collectionsResults, setCollectionsResults] = useState<{
+    created: string[];
+    existing: string[];
+    errors: string[];
+  }>({ created: [], existing: [], errors: [] });
+  const [discoveredCountries, setDiscoveredCountries] = useState<string[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
     try {
@@ -1409,6 +1420,67 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const analyzeProductsForCollections = async () => {
+    setIsAnalyzing(true);
+    try {
+      // Fetch products from Storefront API
+      const data = await storefrontApiRequest(PRODUCTS_QUERY, { first: 250, after: null });
+      let allProducts = data?.data?.products?.edges || [];
+      
+      // Extract unique country tags
+      const countrySet = new Set<string>();
+      allProducts.forEach((product: any) => {
+        const tags = product.node.tags || [];
+        tags.forEach((tag: string) => {
+          // Skip non-country tags
+          if (tag === 'Single Region' || tag === 'Multi Region' || tag === 'eSIM' || 
+              tag.match(/^\d+[GM]B$/) || tag.match(/^\d+ (Days|Months)$/)) {
+            return;
+          }
+          // Add country/region names
+          countrySet.add(tag);
+        });
+      });
+      
+      const countries = Array.from(countrySet).sort();
+      setDiscoveredCountries(countries);
+      
+      toast.success(`Discovered ${countries.length} unique countries/regions`);
+    } catch (error) {
+      toast.error('Failed to analyze products');
+      console.error(error);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const createSmartCollections = async () => {
+    if (discoveredCountries.length === 0) {
+      toast.error('Please analyze products first');
+      return;
+    }
+    
+    setIsCreatingCollections(true);
+    setCollectionsProgress({ current: 0, total: discoveredCountries.length });
+    setCollectionsResults({ created: [], existing: [], errors: [] });
+    
+    try {
+      const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
+        body: { countries: discoveredCountries }
+      });
+      
+      if (error) throw error;
+      
+      setCollectionsResults(data.results);
+      toast.success(`Collections created: ${data.results.created.length}, Already existed: ${data.results.existing.length}`);
+    } catch (error) {
+      toast.error('Failed to create collections');
+      console.error(error);
+    } finally {
+      setIsCreatingCollections(false);
+    }
+  };
+
   const cleanupDuplicates = async () => {
     setIsSyncing(true);
     try {
@@ -1501,19 +1573,15 @@ export default function AdminMetafieldSetup() {
           });
           
           if (error) {
-            console.error(`Failed to delete product ${product.id}:`, error);
+            console.error(`Error deleting ${product.title}:`, error);
           } else {
             deleted++;
-            console.log(`✅ Deleted product ${product.id}`);
+            console.log(`✅ Deleted: ${product.title}`);
           }
-          
-          // Rate limiting
-          await new Promise(resolve => setTimeout(resolve, 500));
         }
       }
       
-      console.log(`✅ Cleanup complete! Deleted ${deleted} duplicate products`);
-      toast.success(`Deleted ${deleted} duplicate products`);
+      toast.success(`🧹 Cleanup complete! Deleted ${deleted} duplicate products`);
       
     } catch (error) {
       console.error('Cleanup error:', error);
@@ -1595,6 +1663,82 @@ export default function AdminMetafieldSetup() {
             )}
           </div>
         </div>
+      </Card>
+
+      {/* Smart Collections Management */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FileJson className="w-5 h-5" />
+            Smart Collections Management
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Create Shopify Smart Collections for each country/region to enable efficient product querying. 
+            This allows the storefront to fetch products by collection instead of loading all 1200+ products.
+          </p>
+          
+          <div className="space-y-3">
+            <Button 
+              onClick={analyzeProductsForCollections}
+              disabled={isAnalyzing}
+              variant="outline"
+            >
+              {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Analyze Products & Discover Countries
+            </Button>
+            
+            {discoveredCountries.length > 0 && (
+              <div className="p-3 bg-muted rounded-lg">
+                <div className="text-sm font-medium mb-2">
+                  Discovered {discoveredCountries.length} countries/regions:
+                </div>
+                <div className="text-xs text-muted-foreground max-h-32 overflow-y-auto">
+                  {discoveredCountries.slice(0, 10).join(', ')}
+                  {discoveredCountries.length > 10 && ` and ${discoveredCountries.length - 10} more...`}
+                </div>
+              </div>
+            )}
+            
+            <Button 
+              onClick={createSmartCollections}
+              disabled={isCreatingCollections || discoveredCountries.length === 0}
+            >
+              {isCreatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Create {discoveredCountries.length} Smart Collections
+            </Button>
+            
+            {isCreatingCollections && (
+              <div className="space-y-2">
+                <div className="text-sm">
+                  Creating collections... {collectionsProgress.current}/{collectionsProgress.total}
+                </div>
+                <Progress value={(collectionsProgress.current / collectionsProgress.total) * 100} />
+              </div>
+            )}
+            
+            {collectionsResults.created.length > 0 || collectionsResults.existing.length > 0 ? (
+              <div className="p-3 bg-background rounded-lg border text-sm space-y-2">
+                <div className="font-medium">Results:</div>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 text-green-500" />
+                    Created: {collectionsResults.created.length}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3 text-yellow-500" />
+                    Existing: {collectionsResults.existing.length}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <XCircle className="w-3 h-3 text-red-500" />
+                    Errors: {collectionsResults.errors.length}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </CardContent>
       </Card>
 
       <Card className="p-6 mb-6 border-purple-200 bg-purple-50/50">
