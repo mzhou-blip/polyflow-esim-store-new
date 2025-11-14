@@ -40,4 +40,6 @@ export interface RegionGroup {
   minPrice: number;
   isMultiRegion: boolean;
   countryCount: number;
+  image?: string;
+  bestNetwork?: string;
 }

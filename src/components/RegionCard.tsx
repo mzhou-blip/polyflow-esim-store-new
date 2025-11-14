@@ -13,12 +13,11 @@ interface RegionCardProps {
 export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => {
   const navigate = useNavigate();
   
-  // Get image from first product in region
-  const firstProduct = region.products[0];
-  const regionImageUrl = firstProduct ? getProductImageUrl(firstProduct) : null;
-  const regionImageAlt = firstProduct ? getProductImageAlt(firstProduct) : region.displayName;
+  // Use collection image if available, otherwise get from first product
+  const regionImageUrl = region.image || (region.products[0] ? getProductImageUrl(region.products[0]) : null);
+  const regionImageAlt = region.displayName;
   
-  // Calculate best network type from coverage
+  // Use collection bestNetwork if available, otherwise calculate from coverage
   const getBestNetworkFromCoverage = () => {
     const networkTypes = new Set<string>();
     region.coverage.forEach(loc => {
@@ -30,7 +29,7 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
     return 'Network';
   };
   
-  const bestNetwork = getBestNetworkFromCoverage();
+  const bestNetwork = region.bestNetwork || getBestNetworkFromCoverage();
   
   const handleClick = () => {
     navigate(`/region/${region.regionKey}`);

@@ -4,23 +4,65 @@ import { Input } from "@/components/ui/input";
 import { Header } from "@/components/Header";
 import { RegionCard } from "@/components/RegionCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { groupProductsByRegion } from "@/lib/productDataUtils";
+import { useShopifyCollections } from "@/hooks/useShopifyCollections";
 import type { RegionGroup } from "@/types/product";
 import { Search, Loader2 } from "lucide-react";
 import heroImage from "@/assets/hero-image.png";
+import type { ShopifyCollection } from "@/lib/shopify";
 
 const Index = () => {
-  const { data: shopifyProducts, isLoading } = useShopifyProducts(250);
+  const { data: shopifyCollections, isLoading } = useShopifyCollections(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
   const [expandedPopular, setExpandedPopular] = useState<boolean>(false);
 
+  // Map collections to RegionGroup format
+  const mapCollectionsToRegions = (collections: ShopifyCollection[]): RegionGroup[] => {
+    return collections.map(collection => {
+      const title = collection.node.title;
+      const displayName = title.replace(' eSIMs', '').replace(' eSIM', '');
+      const regionKey = collection.node.handle.replace('-esims', '').replace('-esim', '');
+      
+      // Determine if multi-region based on keywords
+      const multiRegionKeywords = ['global', 'europe', 'asia', 'africa', 'americas', 'oceania', 
+                                    'middle east', 'caribbean', 'central america', 'north america', 'south america'];
+      const isMultiRegion = multiRegionKeywords.some(keyword => 
+        displayName.toLowerCase().includes(keyword)
+      );
+      
+      // Parse min price
+      const minPrice = collection.node.minPrice?.value 
+        ? parseFloat(collection.node.minPrice.value) 
+        : 0;
+      
+      // Get best network (default to 5G if not specified)
+      const bestNetwork = collection.node.bestNetwork?.value || '5G';
+      
+      // Get primary flag - for multi-region use globe, for single use country code
+      const primaryFlag = isMultiRegion ? '🌍' : regionKey.toUpperCase().substring(0, 2);
+      
+      return {
+        regionKey,
+        displayName,
+        primaryFlag,
+        regionCodes: [regionKey],
+        coverage: [],
+        products: [], // Collections don't need to store products for home page
+        productCount: collection.node.productsCount || 0,
+        minPrice,
+        isMultiRegion,
+        countryCount: isMultiRegion ? 10 : 1, // Simplified logic
+        image: collection.node.image?.url,
+        bestNetwork,
+      };
+    });
+  };
+
   useEffect(() => {
-    if (shopifyProducts) {
-      const grouped = groupProductsByRegion(shopifyProducts);
-      setRegions(grouped);
+    if (shopifyCollections) {
+      const mappedRegions = mapCollectionsToRegions(shopifyCollections);
+      setRegions(mappedRegions);
     }
-  }, [shopifyProducts]);
+  }, [shopifyCollections]);
 
   const getMostPopular = () => {
     const sorted = regions.sort((a, b) => b.productCount - a.productCount);
