@@ -32,6 +32,7 @@ const PRODUCT_SET_MUTATION = `
         vendor
         productType
         status
+        tags
         variants(first: 1) {
           nodes {
             id
@@ -80,6 +81,7 @@ const INVENTORY_ITEM_UPDATE_MUTATION = `
 async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: string, SHOPIFY_ADMIN_TOKEN: string, SHOPIFY_API_VERSION: string) {
   try {
     console.log(`  📝 Creating product with productSet: ${product.title}`);
+    console.log(`  🏷️  Tags: ${product.tags.join(', ')}`);
     
     const variables = {
       input: {
@@ -114,7 +116,8 @@ async function createProduct(product: ProductToCreate, SHOPIFY_STORE_DOMAIN: str
           key: m.key,
           value: m.value,
           type: m.type
-        }))
+        })),
+        tags: product.tags
       }
     };
 
