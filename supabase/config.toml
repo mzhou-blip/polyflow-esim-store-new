@@ -3,6 +3,9 @@ project_id = "ddspimcttvpgelogsvxp"
 [functions.shopify-create-collections]
 verify_jwt = false
 
+[functions.shopify-list-collections]
+verify_jwt = false
+
 [functions.roam-create-order]
 verify_jwt = true
 
