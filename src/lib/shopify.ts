@@ -2,9 +2,9 @@ import { toast } from "sonner";
 
 // Shopify configuration
 export const SHOPIFY_API_VERSION = '2025-07';
-export const SHOPIFY_STORE_PERMANENT_DOMAIN = 'store-quest-build-4vlqi.myshopify.com';
+export const SHOPIFY_STORE_PERMANENT_DOMAIN = import.meta.env.VITE_SHOPIFY_STORE_PERMANENT_DOMAIN || 'store-quest-build-4vlqi.myshopify.com';
 export const SHOPIFY_STOREFRONT_URL = `https://${SHOPIFY_STORE_PERMANENT_DOMAIN}/api/${SHOPIFY_API_VERSION}/graphql.json`;
-export const SHOPIFY_STOREFRONT_TOKEN = 'ed5feb2c888f7e1586e85ea0dda64255';
+export const SHOPIFY_STOREFRONT_TOKEN = import.meta.env.VITE_SHOPIFY_STOREFRONT_TOKEN || 'ed5feb2c888f7e1586e85ea0dda64255';
 
 // TypeScript types
 export interface ShopifyProduct {
