@@ -6,7 +6,7 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { storefrontApiRequest, PRODUCTS_QUERY } from '@/lib/shopify';
+import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED } from '@/lib/shopify';
 import { generateProductImageUrl } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -1428,19 +1428,51 @@ export default function AdminMetafieldSetup() {
 
   const analyzeProductsForCollections = async () => {
     setIsAnalyzing(true);
+    console.log('🚀 Starting comprehensive product and collection analysis...');
+    
     try {
-      // Fetch products from Storefront API
-      const data = await storefrontApiRequest(PRODUCTS_QUERY, { first: 250, after: null });
-      let allProducts = data?.data?.products?.edges || [];
+      // ============= STEP 1: Fetch ALL Products with Pagination =============
+      console.log('📦 STEP 1: Fetching ALL products from Shopify...');
+      let allProducts: any[] = [];
+      let hasNextPage = true;
+      let afterCursor: string | null = null;
+      let pageCount = 0;
       
-      // Extract unique country tags
+      while (hasNextPage) {
+        pageCount++;
+        console.log(`   📄 Fetching products page ${pageCount}...`);
+        
+        const data = await storefrontApiRequest(PRODUCTS_QUERY_PAGINATED, { 
+          first: 250, 
+          after: afterCursor 
+        });
+        
+        const edges = data?.data?.products?.edges || [];
+        allProducts = allProducts.concat(edges);
+        
+        hasNextPage = data?.data?.products?.pageInfo?.hasNextPage || false;
+        afterCursor = data?.data?.products?.pageInfo?.endCursor || null;
+        
+        console.log(`   ✅ Page ${pageCount}: Fetched ${edges.length} products (Total so far: ${allProducts.length})`);
+      }
+      
+      console.log(`✅ STEP 1 COMPLETE: Total products fetched: ${allProducts.length}`);
+      
+      // ============= STEP 2: Extract Unique Country Tags =============
+      console.log('🏷️  STEP 2: Extracting unique country tags from all products...');
       const countrySet = new Set<string>();
+      
       allProducts.forEach((product: any) => {
         const tags = product.node.tags || [];
         tags.forEach((tag: string) => {
-          // Skip non-country tags
-          if (tag === 'Single Region' || tag === 'Multi Region' || tag === 'eSIM' || 
-              tag.match(/^\d+[GM]B$/) || tag.match(/^\d+ (Days|Months)$/)) {
+          // Skip non-country tags (data sizes, durations, generic tags)
+          if (
+            tag === 'Single Region' || 
+            tag === 'Multi Region' || 
+            tag === 'eSIM' || 
+            tag.match(/^\d+[GM]B$/) ||           // e.g., "5GB", "10GB"
+            tag.match(/^\d+ (Days?|Months?)$/)   // e.g., "7 Days", "30 Days"
+          ) {
             return;
           }
           // Add country/region names
@@ -1448,40 +1480,139 @@ export default function AdminMetafieldSetup() {
         });
       });
       
-      const countries = Array.from(countrySet).sort();
-      setDiscoveredCountries(countries);
+      const discoveredCountriesList = Array.from(countrySet).sort();
+      console.log(`✅ STEP 2 COMPLETE: Discovered ${discoveredCountriesList.length} unique countries/regions`);
+      console.log(`   Sample countries: ${discoveredCountriesList.slice(0, 5).join(', ')}...`);
+      setDiscoveredCountries(discoveredCountriesList);
       
-      toast.success(`Discovered ${countries.length} unique countries/regions`);
+      // ============= STEP 3: Fetch Existing Collections from Shopify =============
+      console.log('📚 STEP 3: Fetching existing collections from Shopify...');
+      const { data: collectionsData, error: collectionsError } = await supabase.functions.invoke(
+        'shopify-list-collections'
+      );
+      
+      if (collectionsError) {
+        console.error('❌ Error fetching collections:', collectionsError);
+        throw collectionsError;
+      }
+      
+      const allExistingCollections = collectionsData?.collections || [];
+      console.log(`✅ STEP 3 COMPLETE: Found ${allExistingCollections.length} total collections in Shopify`);
+      setExistingCollections(allExistingCollections);
+      
+      // ============= STEP 4: Identify Existing eSIM Collections =============
+      console.log('🔍 STEP 4: Identifying existing eSIM collections...');
+      
+      // Filter for eSIM-related collections (handle starts with "esim-" or title contains "eSIM")
+      const existingEsimCollections = allExistingCollections.filter((c: any) => 
+        c.handle?.startsWith('esim-') || c.title?.toLowerCase().includes('esim')
+      );
+      console.log(`   Found ${existingEsimCollections.length} existing eSIM collections`);
+      
+      // Extract country names from existing eSIM collections
+      const existingCountriesSet = new Set<string>();
+      
+      existingEsimCollections.forEach((collection: any) => {
+        // Method 1: Extract from handle: "esim-united-states" -> "United States"
+        if (collection.handle?.startsWith('esim-')) {
+          const handleCountry = collection.handle
+            .replace('esim-', '')
+            .split('-')
+            .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(' ');
+          existingCountriesSet.add(handleCountry);
+        }
+        
+        // Method 2: Extract from title: "United States eSIMs" -> "United States"
+        if (collection.title?.includes('eSIM')) {
+          const titleCountry = collection.title
+            .replace(/\s*eSIMs?$/i, '')
+            .trim();
+          existingCountriesSet.add(titleCountry);
+        }
+      });
+      
+      const existingCountries = Array.from(existingCountriesSet);
+      console.log(`✅ STEP 4 COMPLETE: ${existingCountries.length} countries already have eSIM collections`);
+      console.log(`   Sample existing: ${existingCountries.slice(0, 5).join(', ')}...`);
+      
+      // ============= STEP 5: Determine NEW Collections Needed =============
+      console.log('🆕 STEP 5: Determining which new collections need to be created...');
+      
+      const newCollectionsNeededList = discoveredCountriesList.filter(
+        country => !existingCountriesSet.has(country)
+      );
+      
+      console.log(`✅ STEP 5 COMPLETE: ${newCollectionsNeededList.length} new collections need to be created`);
+      if (newCollectionsNeededList.length > 0) {
+        console.log(`   Sample new collections: ${newCollectionsNeededList.slice(0, 5).join(', ')}...`);
+      }
+      setNewCollectionsNeeded(newCollectionsNeededList);
+      
+      // ============= FINAL SUMMARY =============
+      console.log('═══════════════════════════════════════');
+      console.log('🎉 ANALYSIS COMPLETE!');
+      console.log(`📊 Total Products Analyzed: ${allProducts.length}`);
+      console.log(`🌍 Unique Countries Found: ${discoveredCountriesList.length}`);
+      console.log(`✅ Existing Collections: ${existingEsimCollections.length}`);
+      console.log(`🆕 New Collections Needed: ${newCollectionsNeededList.length}`);
+      console.log('═══════════════════════════════════════');
+      
+      // Show success toast
+      toast.success('Analysis Complete!', {
+        description: `Found ${discoveredCountriesList.length} countries. ${existingEsimCollections.length} collections exist. ${newCollectionsNeededList.length} new collections needed.`
+      });
+      
     } catch (error) {
-      toast.error('Failed to analyze products');
-      console.error(error);
+      console.error('❌ ANALYSIS FAILED:', error);
+      toast.error('Failed to analyze products and collections', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
     } finally {
       setIsAnalyzing(false);
     }
   };
 
   const createSmartCollections = async () => {
-    if (discoveredCountries.length === 0) {
-      toast.error('Please analyze products first');
+    if (newCollectionsNeeded.length === 0) {
+      toast.info('No new collections to create', {
+        description: 'All collections already exist!'
+      });
       return;
     }
     
     setIsCreatingCollections(true);
-    setCollectionsProgress({ current: 0, total: discoveredCountries.length });
+    setCollectionsProgress({ current: 0, total: newCollectionsNeeded.length });
     setCollectionsResults({ created: [], existing: [], errors: [] });
+    
+    console.log(`🚀 Creating ${newCollectionsNeeded.length} new Smart Collections...`);
     
     try {
       const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
-        body: { countries: discoveredCountries }
+        body: { countries: newCollectionsNeeded }
       });
       
-      if (error) throw error;
+      if (error) {
+        console.error('❌ Edge function error:', error);
+        throw error;
+      }
       
+      console.log('✅ Collections created successfully:', data.results);
       setCollectionsResults(data.results);
-      toast.success(`Collections created: ${data.results.created.length}, Already existed: ${data.results.existing.length}`);
+      
+      toast.success('Collections Created!', {
+        description: `Created: ${data.results.created.length}, Already existed: ${data.results.existing.length}, Errors: ${data.results.errors.length}`
+      });
+      
+      // Re-run analysis to refresh the UI with updated data
+      console.log('🔄 Re-analyzing products and collections...');
+      await analyzeProductsForCollections();
+      
     } catch (error) {
-      toast.error('Failed to create collections');
-      console.error(error);
+      console.error('❌ Failed to create collections:', error);
+      toast.error('Failed to create collections', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      });
     } finally {
       setIsCreatingCollections(false);
     }
