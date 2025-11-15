@@ -127,7 +127,7 @@ export default function RegionProducts() {
         <div className="flex items-center gap-4 mb-4">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold">
-              {regionData.displayName} eSIM Plans
+              {regionData.displayName}
             </h1>
             <p className="text-muted-foreground">
               Stay connected in {regionData.displayName} with affordable eSIM data plans
