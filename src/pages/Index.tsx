@@ -9,6 +9,7 @@ import type { RegionGroup } from "@/types/product";
 import { Search, Loader2 } from "lucide-react";
 import heroImage from "@/assets/hero-image.png";
 import type { ShopifyCollection } from "@/lib/shopify";
+import { parseCollectionName } from "@/lib/productDataUtils";
 
 const Index = () => {
   const { data: shopifyCollections, isLoading, isError } = useShopifyCollections(250);
@@ -19,7 +20,7 @@ const Index = () => {
   const mapCollectionsToRegions = (collections: ShopifyCollection[]): RegionGroup[] => {
     return collections.map(collection => {
       const title = collection.node.title;
-      const displayName = title.replace(' eSIMs', '').replace(' eSIM', '');
+      const displayName = parseCollectionName(title);
       const regionKey = collection.node.handle.replace('-esims', '').replace('-esim', '');
       
       // Determine if multi-region based on keywords
