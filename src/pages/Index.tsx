@@ -30,13 +30,13 @@ const Index = () => {
         displayName.toLowerCase().includes(keyword)
       );
       
-      // Parse min price
+      // Parse min price - metafield stores dollars, we need cents for formatPrice
       const minPrice = collection.node.minPrice?.value 
-        ? parseFloat(collection.node.minPrice.value) 
+        ? Math.round(parseFloat(collection.node.minPrice.value) * 100)
         : 0;
       
-      // Get best network (default to 5G if not specified)
-      const bestNetwork = collection.node.bestNetwork?.value || '5G';
+      // Get best network - trim whitespace and default to 5G if not specified
+      const bestNetwork = collection.node.bestNetwork?.value?.trim() || '5G';
       
       // Get primary flag - for multi-region use globe, for single use country code
       const primaryFlag = isMultiRegion ? '🌍' : regionKey.toUpperCase().substring(0, 2);

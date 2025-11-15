@@ -39,7 +39,14 @@ export function useShopifyCollections(limit: number = 250) {
           console.group(`Collection ${index + 1}: ${collection.node.title}`);
           console.log('Handle:', collection.node.handle);
           console.log('Min Price:', collection.node.minPrice?.value || 'N/A');
+          if (collection.node.minPrice?.value) {
+            const parsed = Math.round(parseFloat(collection.node.minPrice.value) * 100);
+            console.log('→ Converted to cents:', parsed);
+          }
           console.log('Best Network:', collection.node.bestNetwork?.value || 'N/A');
+          if (collection.node.bestNetwork?.value) {
+            console.log('→ After trim:', `"${collection.node.bestNetwork.value.trim()}"`);
+          }
           console.log('Image:', collection.node.image?.url ? 'Available' : 'N/A');
           console.groupEnd();
         });
