@@ -100,14 +100,20 @@ export default function ProductDetail() {
           <Button variant="ghost" onClick={() => {
             // Intelligent back navigation
             const productCollections = shopifyProduct?.node.collections?.edges;
+            console.log('🔙 Back button clicked - Collections:', productCollections);
+            
             if (productCollections && productCollections.length > 0) {
-              navigate(`/region/${productCollections[0].node.handle}`);
+              const targetPath = `/region/${productCollections[0].node.handle}`;
+              console.log('🔙 Navigating to collection:', targetPath);
+              navigate(targetPath);
               return;
             }
             
             // Fallback: Construct from region codes (single region only)
             if (regionCodes.length === 1) {
-              navigate(`/region/esim-${regionCodes[0].toLowerCase()}`);
+              const fallbackPath = `/region/esim-${regionCodes[0].toLowerCase()}`;
+              console.log('🔙 Navigating to region fallback:', fallbackPath);
+              navigate(fallbackPath);
               return;
             }
             

@@ -9,6 +9,8 @@ interface CollectionProductsResult {
   endCursor: string | null;
   isLoading: boolean;
   isFetchingMore: boolean;
+  isError: boolean;
+  error: Error | null;
   fetchMore: () => Promise<void>;
 }
 
@@ -22,7 +24,7 @@ export function useCollectionProducts(
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isFetchingMore, setIsFetchingMore] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['collection-products', collectionHandle, pageSize],
     queryFn: async () => {
       if (!collectionHandle) return null;
@@ -33,8 +35,8 @@ export function useCollectionProducts(
         after: null,
       });
 
-      if (!data?.data?.collection?.products) {
-        throw new Error('Collection not found or has no products');
+      if (!data?.data?.collection) {
+        throw new Error('Collection not found');
       }
 
       const products = data.data.collection.products.edges as ShopifyProduct[];
@@ -93,6 +95,8 @@ export function useCollectionProducts(
     endCursor,
     isLoading,
     isFetchingMore,
+    isError,
+    error: error as Error | null,
     fetchMore,
   };
 }
