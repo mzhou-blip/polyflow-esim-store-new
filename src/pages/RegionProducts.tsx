@@ -100,6 +100,18 @@ export default function RegionProducts() {
     );
   }
 
+  // Don't render until regionData is set
+  if (!regionData) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <div className="container flex items-center justify-center py-16">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
