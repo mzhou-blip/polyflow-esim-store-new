@@ -178,13 +178,13 @@ export default function RegionProducts() {
         </section>
       )}
       
-      {multiRegionProducts.length > 0 && (
+      {regionData && multiRegionProducts.length > 0 && (
         <section className="container py-8">
           <h2 className="text-2xl font-bold mb-2">
-            Regional Packages including {regionData?.displayName}
+            Regional Packages including {regionData.displayName}
           </h2>
           <p className="text-muted-foreground mb-6">
-            Multi-country plans that cover {regionData?.displayName} and neighboring regions
+            Multi-country plans that cover {regionData.displayName} and neighboring regions
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {multiRegionProducts.map((product, index) => (
