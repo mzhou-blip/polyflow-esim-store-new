@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/ProductCard";
 import { useCollectionProducts } from "@/hooks/useCollectionProducts";
-import { categorizeProductType, getRegionDisplayName } from "@/lib/productDataUtils";
+import { categorizeProductType, getRegionDisplayName, getRegionCodes, getNetworkCoverage } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
@@ -22,27 +22,40 @@ export default function RegionProducts() {
   const [unlimitedProducts, setUnlimitedProducts] = useState<ShopifyProduct[]>([]);
   const [dataOnlyProducts, setDataOnlyProducts] = useState<ShopifyProduct[]>([]);
   const [fullPackageProducts, setFullPackageProducts] = useState<ShopifyProduct[]>([]);
+  const [multiRegionProducts, setMultiRegionProducts] = useState<ShopifyProduct[]>([]);
 
   useEffect(() => {
     if (!regionKey || !products || products.length === 0) return;
     
     console.log('📦 Products loaded from collection:', products.length);
     
-    // Categorize products into unlimited/data-only/full-package
+    // Categorize products into single-region and multi-region
     const unlimited: ShopifyProduct[] = [];
     const dataOnly: ShopifyProduct[] = [];
     const fullPackage: ShopifyProduct[] = [];
+    const multiRegion: ShopifyProduct[] = [];
     
     products.forEach(product => {
-      const type = categorizeProductType(product);
-      if (type === 'unlimited') unlimited.push(product);
-      else if (type === 'calling-sms-data') fullPackage.push(product);
-      else dataOnly.push(product);
+      const regionCodes = getRegionCodes(product);
+      const coverage = getNetworkCoverage(product);
+      const countryCount = regionCodes.length > 0 ? regionCodes.length : coverage.length;
+      
+      // Multi-region: has 2 or more countries
+      if (countryCount > 1) {
+        multiRegion.push(product);
+      } else {
+        // Single-region: categorize by type
+        const type = categorizeProductType(product);
+        if (type === 'unlimited') unlimited.push(product);
+        else if (type === 'calling-sms-data') fullPackage.push(product);
+        else dataOnly.push(product);
+      }
     });
     
     setUnlimitedProducts(unlimited);
     setDataOnlyProducts(dataOnly);
     setFullPackageProducts(fullPackage);
+    setMultiRegionProducts(multiRegion);
     
     // Set region data
     if (products.length > 0) {
@@ -75,7 +88,7 @@ export default function RegionProducts() {
     );
   }
 
-  if (!regionData) {
+  if (!isLoading && !regionData && products?.length === 0) {
     return (
       <div className="min-h-screen bg-background">
         <Header />
@@ -155,6 +168,26 @@ export default function RegionProducts() {
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {fullPackageProducts.map((product, index) => (
+              <ProductCard 
+                key={product.node.id} 
+                product={product}
+                variant={index % 2 === 0 ? 'default' : 'accent'}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      
+      {multiRegionProducts.length > 0 && (
+        <section className="container py-8">
+          <h2 className="text-2xl font-bold mb-2">
+            Regional Packages including {regionData?.displayName}
+          </h2>
+          <p className="text-muted-foreground mb-6">
+            Multi-country plans that cover {regionData?.displayName} and neighboring regions
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {multiRegionProducts.map((product, index) => (
               <ProductCard 
                 key={product.node.id} 
                 product={product}
