@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 interface CollectionProductsResult {
   products: ShopifyProduct[];
+  collectionTitle: string | null;
   hasNextPage: boolean;
   endCursor: string | null;
   isLoading: boolean;
@@ -16,6 +17,7 @@ export function useCollectionProducts(
   pageSize: number = 50
 ): CollectionProductsResult {
   const [allProducts, setAllProducts] = useState<ShopifyProduct[]>([]);
+  const [collectionTitle, setCollectionTitle] = useState<string | null>(null);
   const [endCursor, setEndCursor] = useState<string | null>(null);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isFetchingMore, setIsFetchingMore] = useState(false);
@@ -37,8 +39,10 @@ export function useCollectionProducts(
 
       const products = data.data.collection.products.edges as ShopifyProduct[];
       const pageInfo = data.data.collection.products.pageInfo;
+      const title = data.data.collection.title;
 
       setAllProducts(products);
+      setCollectionTitle(title);
       setEndCursor(pageInfo.endCursor);
       setHasNextPage(pageInfo.hasNextPage);
 
@@ -84,6 +88,7 @@ export function useCollectionProducts(
 
   return {
     products: allProducts,
+    collectionTitle,
     hasNextPage,
     endCursor,
     isLoading,

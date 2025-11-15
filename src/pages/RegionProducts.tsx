@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/ProductCard";
 import { useCollectionProducts } from "@/hooks/useCollectionProducts";
-import { categorizeProductType, getRegionDisplayName, getRegionCodes, getNetworkCoverage } from "@/lib/productDataUtils";
+import { categorizeProductType, getRegionCodes, getNetworkCoverage, parseCollectionTitle } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 import type { RegionGroup } from "@/types/product";
 import { Header } from "@/components/Header";
@@ -16,7 +16,7 @@ export default function RegionProducts() {
   // Use the collection handle directly from URL (no transformation needed)
   const collectionHandle = regionKey || '';
   
-  const { products, hasNextPage, isLoading, isFetchingMore, fetchMore } = useCollectionProducts(collectionHandle, 50);
+  const { products, collectionTitle, hasNextPage, isLoading, isFetchingMore, fetchMore } = useCollectionProducts(collectionHandle, 50);
   
   const [regionData, setRegionData] = useState<RegionGroup | null>(null);
   const [unlimitedProducts, setUnlimitedProducts] = useState<ShopifyProduct[]>([]);
@@ -64,7 +64,7 @@ export default function RegionProducts() {
       
       setRegionData({
         regionKey,
-        displayName: getRegionDisplayName(firstProduct),
+        displayName: collectionTitle ? parseCollectionTitle(collectionTitle) : regionKey,
         primaryFlag: regionKey.toUpperCase().substring(0, 2),
         regionCodes: [regionKey],
         coverage: [],
