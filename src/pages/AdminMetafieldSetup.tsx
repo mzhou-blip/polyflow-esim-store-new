@@ -133,6 +133,14 @@ export default function AdminMetafieldSetup() {
   const [isCreatingCollectionMetafields, setIsCreatingCollectionMetafields] = useState(false);
   const [collectionMetafieldsCreated, setCollectionMetafieldsCreated] = useState(false);
 
+  // No shipping bulk update states
+  const [isSettingNoShipping, setIsSettingNoShipping] = useState(false);
+  const [noShippingResults, setNoShippingResults] = useState<{
+    updated: number;
+    skipped: number;
+    errors: string[];
+  } | null>(null);
+
   // Collections management states
   const [isCreatingCollections, setIsCreatingCollections] = useState(false);
   const [collectionsProgress, setCollectionsProgress] = useState({ current: 0, total: 0 });
@@ -2003,6 +2011,36 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const setAllProductsNoShipping = async () => {
+    setIsSettingNoShipping(true);
+    setNoShippingResults(null);
+    
+    try {
+      console.log('🚚 Setting all products to no shipping required...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-set-no-shipping', {
+        body: {}
+      });
+      
+      if (error) throw error;
+      
+      console.log('✅ No shipping update complete:', data);
+      setNoShippingResults(data);
+      
+      toast.success('Products updated successfully!', {
+        description: `Updated: ${data.updated}, Already correct: ${data.skipped}, Errors: ${data.errors.length}`
+      });
+      
+    } catch (error) {
+      console.error('❌ Failed to update products:', error);
+      toast.error('Failed to update products', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsSettingNoShipping(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-bold mb-6">Shopify Metafield Setup</h1>
@@ -2839,6 +2877,24 @@ export default function AdminMetafieldSetup() {
                 </>
               )}
             </Button>
+            
+            <Button 
+              onClick={setAllProductsNoShipping} 
+              disabled={isSyncing || isPublishing || isSettingNoShipping}
+              variant="outline"
+              className="border-purple-500 text-purple-600 hover:bg-purple-50"
+            >
+              {isSettingNoShipping ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Setting No Shipping...
+                </>
+              ) : (
+                <>
+                  📦 Set All: No Shipping Required
+                </>
+              )}
+            </Button>
           </div>
           
           {isTestMode && (
@@ -2887,6 +2943,30 @@ export default function AdminMetafieldSetup() {
                 <div>• Unchanged: {products.filter(p => p.status === 'unchanged').length}</div>
                 <div>• Errors: {products.filter(p => p.status === 'error').length}</div>
               </div>
+            </div>
+          )}
+
+          {noShippingResults && !isSettingNoShipping && (
+            <div className="mt-4 p-3 bg-purple-50 rounded-lg border border-purple-200 text-sm">
+              <div className="font-medium mb-2 text-purple-800">No Shipping Update Results:</div>
+              <div className="grid grid-cols-3 gap-2 text-xs text-purple-700">
+                <div>✅ Updated: {noShippingResults.updated}</div>
+                <div>⏭️ Already Correct: {noShippingResults.skipped}</div>
+                <div>❌ Errors: {noShippingResults.errors.length}</div>
+              </div>
+              {noShippingResults.errors.length > 0 && (
+                <div className="mt-2 text-xs text-red-600">
+                  <div className="font-medium mb-1">Errors:</div>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {noShippingResults.errors.slice(0, 5).map((err, i) => (
+                      <div key={i} className="pl-2">• {err}</div>
+                    ))}
+                    {noShippingResults.errors.length > 5 && (
+                      <div className="pl-2 font-semibold">• ... and {noShippingResults.errors.length - 5} more errors</div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
