@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { storefrontApiRequest, COLLECTION_PRODUCTS_QUERY, ShopifyProduct } from '@/lib/shopify';
-import { useState } from 'react';
 
 interface CollectionProductsResult {
   products: ShopifyProduct[];
@@ -18,85 +17,59 @@ export function useCollectionProducts(
   collectionHandle: string,
   pageSize: number = 50
 ): CollectionProductsResult {
-  const [allProducts, setAllProducts] = useState<ShopifyProduct[]>([]);
-  const [collectionTitle, setCollectionTitle] = useState<string | null>(null);
-  const [endCursor, setEndCursor] = useState<string | null>(null);
-  const [hasNextPage, setHasNextPage] = useState(false);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
-
-  const { data, isLoading, isError, error } = useQuery({
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isPending,
+    isFetchingNextPage,
+    isError,
+    error,
+  } = useInfiniteQuery({
     queryKey: ['collection-products', collectionHandle, pageSize],
-    queryFn: async () => {
+    queryFn: async ({ pageParam = null }) => {
       if (!collectionHandle) return null;
 
-      const data = await storefrontApiRequest(COLLECTION_PRODUCTS_QUERY, {
+      const res = await storefrontApiRequest(COLLECTION_PRODUCTS_QUERY, {
         handle: collectionHandle,
         first: pageSize,
-        after: null,
+        after: pageParam,
       });
 
-      if (!data?.data?.collection) {
+      if (!res?.data?.collection) {
         throw new Error('Collection not found');
       }
 
-      const products = data.data.collection.products.edges as ShopifyProduct[];
-      const pageInfo = data.data.collection.products.pageInfo;
-      const title = data.data.collection.title;
+      const edges = res.data.collection.products.edges as ShopifyProduct[];
+      const pageInfo = res.data.collection.products.pageInfo;
+      const title = res.data.collection.title;
 
-      setAllProducts(products);
-      setCollectionTitle(title);
-      setEndCursor(pageInfo.endCursor);
-      setHasNextPage(pageInfo.hasNextPage);
-
-      console.log(`📦 Loaded ${products.length} products from collection: ${collectionHandle}`);
-
-      return {
-        products,
-        pageInfo,
-      };
+      return { edges, pageInfo, title };
     },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) =>
+      lastPage?.pageInfo?.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
     enabled: !!collectionHandle,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
+    retry: 1,
+    refetchOnWindowFocus: false,
   });
 
-  const fetchMore = async () => {
-    if (!hasNextPage || isFetchingMore || !endCursor) return;
-
-    setIsFetchingMore(true);
-    try {
-      const data = await storefrontApiRequest(COLLECTION_PRODUCTS_QUERY, {
-        handle: collectionHandle,
-        first: pageSize,
-        after: endCursor,
-      });
-
-      if (data?.data?.collection?.products) {
-        const newProducts = data.data.collection.products.edges as ShopifyProduct[];
-        const pageInfo = data.data.collection.products.pageInfo;
-
-        setAllProducts((prev) => [...prev, ...newProducts]);
-        setEndCursor(pageInfo.endCursor);
-        setHasNextPage(pageInfo.hasNextPage);
-
-        console.log(`📦 Loaded ${newProducts.length} more products (total: ${allProducts.length + newProducts.length})`);
-      }
-    } catch (error) {
-      console.error('Error fetching more products:', error);
-    } finally {
-      setIsFetchingMore(false);
-    }
-  };
+  const products = data?.pages?.flatMap((p) => p?.edges ?? []) ?? [];
+  const collectionTitle = data?.pages?.[0]?.title ?? null;
+  const lastPage = data?.pages?.[data.pages.length - 1];
+  const endCursor = lastPage?.pageInfo?.endCursor ?? null;
 
   return {
-    products: allProducts,
+    products,
     collectionTitle,
-    hasNextPage,
+    hasNextPage: !!hasNextPage,
     endCursor,
-    isLoading,
-    isFetchingMore,
+    isLoading: isPending,
+    isFetchingMore: isFetchingNextPage,
     isError,
-    error: error as Error | null,
-    fetchMore,
+    error: (error as Error) ?? null,
+    fetchMore: async () => {
+      if (hasNextPage) await fetchNextPage();
+    },
   };
 }
