@@ -71,11 +71,6 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
               <h3 className="font-semibold text-lg line-clamp-1 group-hover:text-primary transition-colors">
                 {region.displayName}
               </h3>
-              {region.isMultiRegion && (
-                <Badge variant="secondary" className="text-xs">
-                  {region.countryCount} areas
-                </Badge>
-              )}
             </div>
             
             <p className="text-sm text-muted-foreground mb-2">
