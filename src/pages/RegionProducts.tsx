@@ -16,7 +16,7 @@ export default function RegionProducts() {
   // Use the collection handle directly from URL (no transformation needed)
   const collectionHandle = regionKey || '';
   
-  const { products, collectionTitle, hasNextPage, isLoading, isFetchingMore, fetchMore } = useCollectionProducts(collectionHandle, 50);
+  const { products, collectionTitle, hasNextPage, isLoading, isFetchingMore, isError, fetchMore } = useCollectionProducts(collectionHandle, 50);
   
   const [regionData, setRegionData] = useState<RegionGroup | null>(null);
   const [unlimitedProducts, setUnlimitedProducts] = useState<ShopifyProduct[]>([]);
@@ -88,12 +88,24 @@ export default function RegionProducts() {
     );
   }
 
-  if (!isLoading && !regionData && products?.length === 0) {
+  if (isError) {
     return (
       <div className="min-h-screen bg-background">
         <Header />
         <div className="container py-16 text-center">
           <h1 className="text-2xl font-bold mb-4">Collection not found</h1>
+          <Button onClick={() => navigate('/')}>Back to destinations</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isLoading && products?.length === 0) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <div className="container py-16 text-center">
+          <h1 className="text-2xl font-bold mb-4">No products in this collection yet</h1>
           <Button onClick={() => navigate('/')}>Back to destinations</Button>
         </div>
       </div>
