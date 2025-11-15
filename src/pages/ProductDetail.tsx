@@ -97,7 +97,23 @@ export default function ProductDetail() {
       <Header />
       <div className="border-b bg-background">
         <div className="container py-4">
-          <Button variant="ghost" onClick={() => navigate(-1)}>
+          <Button variant="ghost" onClick={() => {
+            // Intelligent back navigation
+            const productCollections = shopifyProduct?.node.collections?.edges;
+            if (productCollections && productCollections.length > 0) {
+              navigate(`/region/${productCollections[0].node.handle}`);
+              return;
+            }
+            
+            // Fallback: Construct from region codes (single region only)
+            if (regionCodes.length === 1) {
+              navigate(`/region/esim-${regionCodes[0].toLowerCase()}`);
+              return;
+            }
+            
+            // Multi-region fallback - go home
+            navigate('/');
+          }}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
           </Button>

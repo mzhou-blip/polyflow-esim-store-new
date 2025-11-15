@@ -74,6 +74,14 @@ export interface ShopifyProduct {
     networkCoverage?: {
       value: string;
     };
+    collections?: {
+      edges: Array<{
+        node: {
+          handle: string;
+          title: string;
+        };
+      }>;
+    };
   };
 }
 
@@ -356,6 +364,14 @@ export const PRODUCT_BY_HANDLE_QUERY = `
       }
       networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
         value
+      }
+      collections(first: 5) {
+        edges {
+          node {
+            handle
+            title
+          }
+        }
       }
     }
   }
