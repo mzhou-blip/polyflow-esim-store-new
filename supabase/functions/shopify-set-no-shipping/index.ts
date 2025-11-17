@@ -9,6 +9,25 @@ const SHOPIFY_API_VERSION = '2025-07';
 const SHOPIFY_ADMIN_TOKEN = Deno.env.get('SHOPIFY_ADMIN_ACCESS_TOKEN');
 const SHOPIFY_STORE_DOMAIN = Deno.env.get('SHOPIFY_STORE_PERMANENT_DOMAIN');
 
+// Rate limiting configuration
+const BATCH_SIZE = 50;            // Products per page
+const DELAY_BETWEEN_BATCHES = 500; // ms delay between batches
+const MUTATION_DELAY = 100;        // ms delay between mutations
+
+// Rate limit monitoring helper
+async function checkRateLimit(response: Response) {
+  const throttleStatus = response.headers.get('X-Shopify-Shop-Api-Call-Limit');
+  if (throttleStatus) {
+    const [current, max] = throttleStatus.split('/').map(Number);
+    const usage = (current / max) * 100;
+    
+    if (usage > 80) {
+      console.log(`⚠️  Rate limit at ${usage.toFixed(1)}% - pausing 2s...`);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+  }
+}
+
 // GraphQL query to fetch all products with inventory items
 const GET_PRODUCTS_QUERY = `
   query GetProducts($first: Int!, $after: String) {
@@ -85,7 +104,7 @@ serve(async (req) => {
 
     while (hasNextPage) {
       pageCount++;
-      const variables: any = { first: 250 };
+      const variables: any = { first: BATCH_SIZE };
       if (cursor) {
         variables.after = cursor;
       }
@@ -107,6 +126,9 @@ serve(async (req) => {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
+
+      // Check rate limit after fetch
+      await checkRateLimit(response);
 
       const data = await response.json();
 
@@ -132,9 +154,9 @@ serve(async (req) => {
       hasNextPage = data.data.products.pageInfo.hasNextPage;
       cursor = data.data.products.pageInfo.endCursor;
 
-      // Simple delay between pages to avoid rate limits
+      // Delay between batches to avoid rate limits
       if (hasNextPage) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_BATCHES));
       }
     }
 
@@ -193,6 +215,9 @@ serve(async (req) => {
           throw new Error(`HTTP ${updateResponse.status}`);
         }
 
+        // Check rate limit after update
+        await checkRateLimit(updateResponse);
+
         const updateData = await updateResponse.json();
 
         if (updateData.errors) {
@@ -208,9 +233,9 @@ serve(async (req) => {
 
         // Rate limiting: longer pause every 10 items
         if ((i + 1) % 10 === 0) {
-          await new Promise(resolve => setTimeout(resolve, 500));
+          await new Promise(resolve => setTimeout(resolve, MUTATION_DELAY * 5));
         } else {
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise(resolve => setTimeout(resolve, MUTATION_DELAY));
         }
 
       } catch (error) {
