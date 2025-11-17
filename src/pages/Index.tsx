@@ -128,37 +128,37 @@ const Index = () => {
           }}
         />
         
-        <div className="relative container mx-auto px-4 py-16 md:py-24 lg:py-32 flex items-center min-h-[600px] md:min-h-[700px] lg:min-h-[800px]">
-          <div className="max-w-xl lg:max-w-2xl">
+        <div className="relative container mx-auto px-4 py-16 md:py-24 lg:py-32 flex flex-col items-center justify-center min-h-[600px] md:min-h-[700px] lg:min-h-[800px]">
+          <div className="text-center max-w-2xl mx-auto">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-foreground leading-[1.1] mb-6">
               Stay Connected on the Go with Roam eSIM
             </h1>
             
-            <p className="text-base md:text-lg text-foreground/80 mb-8 max-w-lg leading-relaxed">
+            <p className="text-base md:text-lg text-foreground/80 mb-0 leading-relaxed">
               Travel the world with eSIM by your side. The only eSIM that offers in-app activation, free global data and no roaming charges no matter where you are.
             </p>
-            
-            <div className="relative max-w-md">
-              <div className="absolute left-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-primary flex items-center justify-center">
-                <Search className="h-5 w-5 text-white" />
-              </div>
-              <Input
-                type="text"
-                placeholder="Where are you traveling?"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-16 pr-12 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                  aria-label="Clear search"
-                >
-                  ✕
-                </button>
-              )}
+          </div>
+          
+          <div className="relative max-w-2xl w-full mx-auto mt-12">
+            <div className="absolute left-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-primary flex items-center justify-center">
+              <Search className="h-5 w-5 text-white" />
             </div>
+            <Input
+              type="text"
+              placeholder="Where are you traveling?"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-16 pr-12 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                aria-label="Clear search"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -166,7 +166,13 @@ const Index = () => {
       {/* Regions Section */}
       <section id="products" className="container mx-auto px-4 py-16">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-8">
+          <div className="flex justify-center mb-4">
+            <span className="inline-block px-4 py-2 bg-muted text-muted-foreground text-sm font-medium rounded-full">
+              Pick a mobile data plan for your trip
+            </span>
+          </div>
+          
+          <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-8 text-center">
             Choose your travel destination
           </h2>
 
@@ -190,11 +196,13 @@ const Index = () => {
             </div>
           ) : (
             <Tabs defaultValue="popular" className="w-full">
-              <TabsList className="mb-8 bg-muted">
-                <TabsTrigger value="popular">Most popular</TabsTrigger>
-                <TabsTrigger value="multi">Multi-region</TabsTrigger>
-                <TabsTrigger value="single">Single-region</TabsTrigger>
-              </TabsList>
+              <div className="flex justify-center mb-8">
+                <TabsList className="bg-muted">
+                  <TabsTrigger value="popular">Most popular</TabsTrigger>
+                  <TabsTrigger value="multi">Multi-region</TabsTrigger>
+                  <TabsTrigger value="single">Single-region</TabsTrigger>
+                </TabsList>
+              </div>
               
               <TabsContent value="popular" className="space-y-8">
                 {getMostPopular().length === 0 ? (
