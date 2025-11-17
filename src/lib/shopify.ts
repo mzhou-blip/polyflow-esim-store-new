@@ -74,6 +74,33 @@ export interface ShopifyProduct {
     networkCoverage?: {
       value: string;
     };
+    collections?: {
+      edges: Array<{
+        node: {
+          handle: string;
+          title: string;
+        };
+      }>;
+    };
+  };
+}
+
+export interface ShopifyCollection {
+  node: {
+    id: string;
+    title: string;
+    handle: string;
+    description: string;
+    image?: {
+      url: string;
+      altText: string | null;
+    };
+    minPrice?: {
+      value: string;
+    };
+    bestNetwork?: {
+      value: string;
+    };
   };
 }
 
@@ -338,6 +365,14 @@ export const PRODUCT_BY_HANDLE_QUERY = `
       networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
         value
       }
+      collections(first: 5) {
+        edges {
+          node {
+            handle
+            title
+          }
+        }
+      }
     }
   }
 `;
@@ -504,6 +539,121 @@ export const CART_BUYER_IDENTITY_UPDATE_MUTATION = `
       userErrors {
         field
         message
+      }
+    }
+  }
+`;
+
+// Fetch all collections with metafields
+export const COLLECTIONS_QUERY = `
+  query GetCollections($first: Int!, $after: String) {
+    collections(first: $first, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      edges {
+        node {
+          id
+          title
+          handle
+          description
+          image {
+            url
+            altText
+          }
+          minPrice: metafield(namespace: "custom", key: "min_price") {
+            value
+          }
+          bestNetwork: metafield(namespace: "custom", key: "best_network") {
+            value
+          }
+        }
+      }
+    }
+  }
+`;
+
+// Fetch products from a collection with pagination
+export const COLLECTION_PRODUCTS_QUERY = `
+  query GetCollectionProducts($handle: String!, $first: Int!, $after: String) {
+    collection(handle: $handle) {
+      id
+      title
+      products(first: $first, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            id
+            title
+            description
+            handle
+            tags
+            priceRange {
+              minVariantPrice {
+                amount
+                currencyCode
+              }
+            }
+            images(first: 5) {
+              edges {
+                node {
+                  url
+                  altText
+                }
+              }
+            }
+            variants(first: 10) {
+              edges {
+                node {
+                  id
+                  title
+                  sku
+                  price {
+                    amount
+                    currencyCode
+                  }
+                  availableForSale
+                  selectedOptions {
+                    name
+                    value
+                  }
+                }
+              }
+            }
+            options {
+              name
+              values
+            }
+            roamCode: metafield(namespace: "roam", key: "product_code") {
+              value
+            }
+            regionCodes: metafield(namespace: "roam", key: "region_codes") {
+              value
+            }
+            dataBytes: metafield(namespace: "roam", key: "data_bytes") {
+              value
+            }
+            dataDisplay: metafield(namespace: "roam", key: "data_display") {
+              value
+            }
+            durationAmount: metafield(namespace: "roam", key: "duration_amount") {
+              value
+            }
+            durationUnit: metafield(namespace: "roam", key: "duration_unit") {
+              value
+            }
+            durationDisplay: metafield(namespace: "roam", key: "duration_display") {
+              value
+            }
+            networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
+              value
+            }
+          }
+        }
       }
     }
   }

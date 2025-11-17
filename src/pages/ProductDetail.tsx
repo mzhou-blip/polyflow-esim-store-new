@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { Header } from "@/components/Header";
 export default function ProductDetail() {
   const { handle } = useParams<{ handle: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [shopifyProduct, setShopifyProduct] = useState<ShopifyProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const addItem = useCartStore(state => state.addItem);
@@ -97,7 +98,36 @@ export default function ProductDetail() {
       <Header />
       <div className="border-b bg-background">
         <div className="container py-4">
-          <Button variant="ghost" onClick={() => navigate(-1)}>
+          <Button variant="ghost" onClick={() => {
+            // 1) Prefer the explicit "from" state
+            const from = (location.state as any)?.from as string | undefined;
+            if (from) {
+              navigate(from);
+              return;
+            }
+
+            // 2) If the user has history in this tab, use it
+            if (window.history.state && typeof window.history.state.idx === 'number' && window.history.state.idx > 0) {
+              navigate(-1);
+              return;
+            }
+
+            // 3) Fallback: use product's collection if available
+            const productCollections = shopifyProduct?.node.collections?.edges;
+            if (productCollections && productCollections.length > 0) {
+              navigate(`/region/${productCollections[0].node.handle}`);
+              return;
+            }
+
+            // 4) Fallback: derive from region code if single region
+            if (regionCodes.length === 1) {
+              navigate(`/region/esim-${regionCodes[0].toLowerCase()}`);
+              return;
+            }
+
+            // 5) Last resort
+            navigate('/');
+          }}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
           </Button>

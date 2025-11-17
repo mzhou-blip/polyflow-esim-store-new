@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2 } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
-import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED } from '@/lib/shopify';
-import { generateProductImageUrl } from '@/lib/productDataUtils';
+import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, ShopifyProduct } from '@/lib/shopify';
+import { generateProductImageUrl, getBestNetworkType } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
+import { getCollectionImageUrl, getFlagImageUrl, REGIONAL_IMAGES } from '@/lib/regionalImages';
 
 interface JsonProduct {
   code: string;
@@ -92,6 +94,9 @@ export default function AdminMetafieldSetup() {
   
   // Full sync states
   const [isSyncing, setIsSyncing] = useState(false);
+  
+  // Per-row collection creation state
+  const [creatingCollectionCountry, setCreatingCollectionCountry] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState({ 
     phase: 0, 
     phaseName: '', 
@@ -124,6 +129,18 @@ export default function AdminMetafieldSetup() {
   const [isCreatingOrderMetafields, setIsCreatingOrderMetafields] = useState(false);
   const [orderMetafieldsCreated, setOrderMetafieldsCreated] = useState(false);
 
+  // Collection metafield definitions states
+  const [isCreatingCollectionMetafields, setIsCreatingCollectionMetafields] = useState(false);
+  const [collectionMetafieldsCreated, setCollectionMetafieldsCreated] = useState(false);
+
+  // No shipping bulk update states
+  const [isSettingNoShipping, setIsSettingNoShipping] = useState(false);
+  const [noShippingResults, setNoShippingResults] = useState<{
+    updated: number;
+    skipped: number;
+    errors: string[];
+  } | null>(null);
+
   // Collections management states
   const [isCreatingCollections, setIsCreatingCollections] = useState(false);
   const [collectionsProgress, setCollectionsProgress] = useState({ current: 0, total: 0 });
@@ -140,7 +157,17 @@ export default function AdminMetafieldSetup() {
   const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
   const [singleCountries, setSingleCountries] = useState<string[]>([]);
   const [multiRegionCountries, setMultiRegionCountries] = useState<string[]>([]);
+  
+  // Store collection metadata derived from products
+  const [collectionMetadata, setCollectionMetadata] = useState<Record<string, {
+    imageUrl: string;
+    minPrice: number;
+    currency: string;
+    bestNetwork: string;
+    productCount: number;
+  }>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [showImagePreview, setShowImagePreview] = useState(false);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -649,6 +676,36 @@ export default function AdminMetafieldSetup() {
       console.error(error);
     } finally {
       setIsCreatingOrderMetafields(false);
+    }
+  };
+
+  const createCollectionMetafieldDefinitions = async () => {
+    setIsCreatingCollectionMetafields(true);
+    try {
+      toast.info('Creating collection metafield definitions...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-create-collection-metafield-definitions');
+
+      if (error) throw error;
+
+      if (data.success) {
+        const created = data.results.filter((r: any) => r.status === 'created').length;
+        const existing = data.results.filter((r: any) => r.status === 'already_exists').length;
+        
+        toast.success('Collection Metafield Definitions Created!', {
+          description: `Created ${created} new, ${existing} already existed`
+        });
+        setCollectionMetafieldsCreated(true);
+      } else {
+        throw new Error(data.error || 'Failed to create definitions');
+      }
+    } catch (error) {
+      toast.error('Failed to create collection metafield definitions', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+      console.error(error);
+    } finally {
+      setIsCreatingCollectionMetafields(false);
     }
   };
 
@@ -1428,6 +1485,54 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  /**
+   * Create a single collection for a specific country/region
+   */
+  const createSingleCollection = async (countryName: string) => {
+    console.log(`🚀 Creating collection for: ${countryName}`);
+    setCreatingCollectionCountry(countryName);
+    
+    try {
+      const meta = collectionMetadata[countryName];
+      if (!meta) {
+        throw new Error(`No metadata found for ${countryName}`);
+      }
+
+      const collectionsData = [{
+        name: countryName,
+        imageUrl: meta.imageUrl,
+        minPrice: meta.minPrice,
+        bestNetwork: meta.bestNetwork
+      }];
+
+      console.log(`Calling shopify-create-collections with:`, collectionsData);
+
+      const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
+        body: { countries: collectionsData }
+      });
+      
+      if (error) {
+        console.error('Edge function error:', error);
+        throw error;
+      }
+      
+      console.log('Edge function response:', data);
+      toast.success(`Collection created for ${countryName}`);
+      
+      // Refresh analysis to update the "Status" column
+      console.log('Refreshing analysis...');
+      await analyzeProductsForCollections();
+      
+    } catch (error) {
+      console.error('Error creating collection:', error);
+      toast.error(`Failed to create collection for ${countryName}`, {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setCreatingCollectionCountry(null);
+    }
+  };
+
   const analyzeProductsForCollections = async () => {
     setIsAnalyzing(true);
     console.log('🚀 Starting comprehensive product and collection analysis...');
@@ -1486,6 +1591,88 @@ export default function AdminMetafieldSetup() {
       console.log(`✅ STEP 2 COMPLETE: Discovered ${discoveredCountriesList.length} unique countries/regions`);
       console.log(`   Sample countries: ${discoveredCountriesList.slice(0, 5).join(', ')}...`);
       setDiscoveredCountries(discoveredCountriesList);
+      
+      // ============= STEP 2.5: Calculate Collection Metadata from Products =============
+      console.log('📊 STEP 2.5: Calculating collection metadata from products...');
+      const metadata: Record<string, {
+        imageUrl: string;
+        minPrice: number;
+        currency: string;
+        bestNetwork: string;
+        productCount: number;
+      }> = {};
+
+      discoveredCountriesList.forEach(tag => {
+        // Find all products with this tag
+        const productsInCollection = allProducts.filter(p => 
+          p.node.tags?.some((t: string) => t === tag)
+        );
+
+        if (productsInCollection.length > 0) {
+          // Prioritize single-country products for collection images
+          // Filter to find products with only ONE country in their region codes
+          const singleCountryProducts = productsInCollection.filter(p => {
+            const regionCodesValue = p.node.regionCodes?.value || '';
+            const countryCodeCount = regionCodesValue.split(',').filter(code => code.trim()).length;
+            return countryCodeCount === 1;
+          });
+
+          // Use single-country product if available, otherwise fall back to first product
+          const productForImage = singleCountryProducts.length > 0 
+            ? singleCountryProducts[0].node 
+            : productsInCollection[0].node;
+
+          console.log(`   📸 Collection "${tag}": Using image from ${singleCountryProducts.length > 0 ? 'single-country' : 'multi-region'} product (${productForImage.title})`);
+
+          const productImageUrl = productForImage.images?.edges?.[0]?.node?.url || '';
+
+          // Determine collection type and appropriate image
+          const isGlobal = tag === 'Global';
+          const isMultiRegion = ['Europe', 'Asia', 'Africa', 'Caribbean', 'Central America', 'Middle East', 'North America', 'South America', 'Oceania'].includes(tag);
+          
+          // Option A: Use product images for all collection types (simplest approach)
+          let imageUrl: string;
+          if (isMultiRegion) {
+            // Multi-region uses Wikimedia regional maps
+            imageUrl = getCollectionImageUrl(tag, false, productImageUrl);
+          } else {
+            // Global and single countries: Use product image (prioritizing single-country products)
+            imageUrl = productImageUrl;
+          }
+
+          // Find minimum price
+          const prices = productsInCollection.map(p => 
+            parseFloat(p.node.priceRange?.minVariantPrice?.amount || '0')
+          );
+          const minPrice = Math.min(...prices);
+          const currency = productForImage.priceRange?.minVariantPrice?.currencyCode || 'USD';
+
+          // Find best network (5G > 4G > 3G) - using helper function
+          let bestNetwork = '3G';
+          for (const p of productsInCollection) {
+            const networkType = getBestNetworkType(p as ShopifyProduct);
+            
+            if (networkType === '5G') {
+              bestNetwork = '5G';
+              break; // Found best, exit early
+            } else if (networkType === '4G' && bestNetwork !== '5G') {
+              bestNetwork = '4G';
+            }
+          }
+
+          metadata[tag] = {
+            imageUrl,
+            minPrice,
+            currency,
+            bestNetwork,
+            productCount: productsInCollection.length
+          };
+        }
+      });
+
+      console.log(`✅ STEP 2.5 COMPLETE: Calculated metadata for ${Object.keys(metadata).length} collections`);
+      console.log('   Sample metadata:', Object.entries(metadata).slice(0, 2));
+      setCollectionMetadata(metadata);
       
       // ============= STEP 3: Fetch Existing Collections from Shopify =============
       console.log('📚 STEP 3: Fetching existing collections from Shopify...');
@@ -1625,20 +1812,79 @@ export default function AdminMetafieldSetup() {
     console.log(`🚀 Creating ${newCollectionsNeeded.length} new Smart Collections...`);
     
     try {
-      const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
-        body: { countries: newCollectionsNeeded }
+      // Prepare collection data with metadata
+      const collectionsData = newCollectionsNeeded.map(country => {
+        const meta = collectionMetadata[country];
+        return {
+          name: country,
+          imageUrl: meta?.imageUrl || '',
+          minPrice: meta?.minPrice,
+          bestNetwork: meta?.bestNetwork
+        };
       });
+
+      // BATCH PROCESSING: Split into batches of 25
+      const BATCH_SIZE = 25;
+      const totalBatches = Math.ceil(collectionsData.length / BATCH_SIZE);
       
-      if (error) {
-        console.error('❌ Edge function error:', error);
-        throw error;
+      console.log(`📦 Processing ${collectionsData.length} collections in ${totalBatches} batches of ${BATCH_SIZE}`);
+      
+      const allResults = {
+        created: [] as string[],
+        existing: [] as string[],
+        errors: [] as string[]
+      };
+
+      for (let i = 0; i < totalBatches; i++) {
+        const start = i * BATCH_SIZE;
+        const end = Math.min(start + BATCH_SIZE, collectionsData.length);
+        const batch = collectionsData.slice(start, end);
+        
+        console.log(`📤 Batch ${i + 1}/${totalBatches}: Processing collections ${start + 1}-${end}`);
+        
+        try {
+          const { data, error } = await supabase.functions.invoke('shopify-create-collections', {
+            body: { countries: batch }
+          });
+          
+          if (error) {
+            console.error(`❌ Batch ${i + 1} error:`, error);
+            // Add all collections in this batch to errors
+            batch.forEach(c => allResults.errors.push(`${c.name}: ${error.message}`));
+          } else {
+            console.log(`✅ Batch ${i + 1} complete:`, data.results);
+            // Merge results
+            allResults.created.push(...(data.results.created || []));
+            allResults.existing.push(...(data.results.existing || []));
+            allResults.errors.push(...(data.results.errors || []));
+          }
+          
+          // Update progress
+          const processedCount = Math.min(end, collectionsData.length);
+          setCollectionsProgress({ current: processedCount, total: collectionsData.length });
+          
+          // Show progress toast
+          toast.info(`Batch ${i + 1}/${totalBatches} complete`, {
+            description: `Processed ${processedCount}/${collectionsData.length} collections`
+          });
+          
+          // Delay between batches to avoid rate limiting (except for last batch)
+          if (i < totalBatches - 1) {
+            console.log('⏳ Waiting 500ms before next batch...');
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+          
+        } catch (batchError) {
+          console.error(`❌ Batch ${i + 1} failed:`, batchError);
+          batch.forEach(c => allResults.errors.push(`${c.name}: ${batchError.message}`));
+        }
       }
       
-      console.log('✅ Collections created successfully:', data.results);
-      setCollectionsResults(data.results);
+      console.log('✅ All batches complete:', allResults);
+      setCollectionsResults(allResults);
       
-      toast.success('Collections Created!', {
-        description: `Created: ${data.results.created.length}, Already existed: ${data.results.existing.length}, Errors: ${data.results.errors.length}`
+      toast.success('Collections Creation Complete!', {
+        description: `Created: ${allResults.created.length}, Already existed: ${allResults.existing.length}, Errors: ${allResults.errors.length}`
       });
       
       // Re-run analysis to refresh the UI with updated data
@@ -1765,6 +2011,36 @@ export default function AdminMetafieldSetup() {
     }
   };
 
+  const setAllProductsNoShipping = async () => {
+    setIsSettingNoShipping(true);
+    setNoShippingResults(null);
+    
+    try {
+      console.log('🚚 Setting all products to no shipping required...');
+      
+      const { data, error } = await supabase.functions.invoke('shopify-set-no-shipping', {
+        body: {}
+      });
+      
+      if (error) throw error;
+      
+      console.log('✅ No shipping update complete:', data);
+      setNoShippingResults(data);
+      
+      toast.success('Products updated successfully!', {
+        description: `Updated: ${data.updated}, Already correct: ${data.skipped}, Errors: ${data.errors.length}`
+      });
+      
+    } catch (error) {
+      console.error('❌ Failed to update products:', error);
+      toast.error('Failed to update products', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsSettingNoShipping(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-bold mb-6">Shopify Metafield Setup</h1>
@@ -1854,14 +2130,138 @@ export default function AdminMetafieldSetup() {
           </p>
           
             <div className="space-y-3">
-              <Button 
-                onClick={analyzeProductsForCollections}
-                disabled={isAnalyzing}
-                variant="outline"
-              >
-                {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Analyze Products & Discover Countries
-              </Button>
+              <div className="flex gap-2 flex-wrap">
+                <Button 
+                  onClick={analyzeProductsForCollections}
+                  disabled={isAnalyzing}
+                  variant="outline"
+                >
+                  {isAnalyzing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Analyze Products & Discover Countries
+                </Button>
+                
+                <Button 
+                  onClick={createCollectionMetafieldDefinitions}
+                  disabled={isCreatingCollectionMetafields}
+                  variant={collectionMetafieldsCreated ? "outline" : "default"}
+                  size="sm"
+                >
+                  {isCreatingCollectionMetafields && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  {collectionMetafieldsCreated ? '✓ Metafield Definitions Created' : 'Create Collection Metafield Definitions'}
+                </Button>
+                
+                {discoveredCountries.length > 0 && (
+                  <Button 
+                    onClick={() => setShowImagePreview(!showImagePreview)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Image className="w-4 h-4 mr-2" />
+                    {showImagePreview ? 'Hide' : 'Preview'} Collection Images
+                  </Button>
+                )}
+              </div>
+              
+              {/* Image Preview Section */}
+              {showImagePreview && discoveredCountries.length > 0 && (
+                <div className="border rounded-lg p-4 bg-card space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold flex items-center gap-2">
+                      <Image className="w-4 h-4" />
+                      Collection Images Preview
+                    </h3>
+                    <Badge variant="outline">{Object.keys(collectionMetadata).length} Collections</Badge>
+                  </div>
+                  
+                  {/* Multi-Region Images */}
+                  <div>
+                    <h4 className="text-xs font-medium text-muted-foreground mb-2">Multi-Region Collections (Wikimedia)</h4>
+                    <div className="grid grid-cols-3 gap-3">
+                      {Object.entries(REGIONAL_IMAGES).map(([region, url]) => {
+                        const meta = collectionMetadata[region];
+                        return (
+                          <div key={region} className="border rounded-lg overflow-hidden bg-background">
+                            <div className="aspect-video bg-muted relative">
+                              <img 
+                                src={url} 
+                                alt={region}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.src = 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?w=800&h=600&fit=crop';
+                                }}
+                              />
+                            </div>
+                            <div className="p-2 space-y-1">
+                              <div className="text-xs font-medium">{region}</div>
+                              {meta && (
+                                <div className="text-xs text-muted-foreground">
+                                  {meta.productCount} plans · From ${meta.minPrice.toFixed(2)} · {meta.bestNetwork}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  
+                  {/* Global Collection */}
+                  {collectionMetadata['Global'] && (
+                    <div>
+                      <h4 className="text-xs font-medium text-muted-foreground mb-2">Global Collection (Product Image)</h4>
+                      <div className="border rounded-lg overflow-hidden bg-background max-w-xs">
+                        <div className="aspect-video bg-muted relative">
+                          <img 
+                            src={collectionMetadata['Global'].imageUrl} 
+                            alt="Global"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="p-2 space-y-1">
+                          <div className="text-xs font-medium">Global</div>
+                          <div className="text-xs text-muted-foreground">
+                            {collectionMetadata['Global'].productCount} plans · 
+                            From ${collectionMetadata['Global'].minPrice.toFixed(2)} · 
+                            {collectionMetadata['Global'].bestNetwork}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Sample Single Countries (First 6) */}
+                  {singleCountries.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                        Sample Single Countries (Flagpedia) - Showing {Math.min(6, singleCountries.length)} of {singleCountries.length}
+                      </h4>
+                      <div className="grid grid-cols-6 gap-3">
+                        {singleCountries.slice(0, 6).map((country) => {
+                          const meta = collectionMetadata[country];
+                          return meta ? (
+                            <div key={country} className="border rounded-lg overflow-hidden bg-background">
+                              <div className="aspect-video bg-muted relative">
+                                <img 
+                                  src={meta.imageUrl} 
+                                  alt={country}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.src = 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?w=800&h=600&fit=crop';
+                                  }}
+                                />
+                              </div>
+                              <div className="p-2">
+                                <div className="text-xs font-medium truncate">{country}</div>
+                                <div className="text-xs text-muted-foreground">{meta.productCount} plans</div>
+                              </div>
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               
               {/* Analysis Results - Preview */}
               {discoveredCountries.length > 0 && (
@@ -1941,9 +2341,14 @@ export default function AdminMetafieldSetup() {
                                 <TableRow>
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Country</TableHead>
+                                  <TableHead>Preview</TableHead>
+                                  <TableHead>Starting Price</TableHead>
+                                  <TableHead>Network</TableHead>
+                                  <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -1951,11 +2356,30 @@ export default function AdminMetafieldSetup() {
                                   const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
+                                  const meta = collectionMetadata[country];
                                   
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                                       <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell>
+                                        {meta?.imageUrl ? (
+                                          <img src={meta.imageUrl} alt={country} className="h-10 w-10 object-cover rounded" />
+                                        ) : (
+                                          <div className="h-10 w-10 bg-muted rounded flex items-center justify-center">
+                                            <Globe className="h-5 w-5 text-muted-foreground" />
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      </TableCell>
+                                      <TableCell>
+                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.productCount}` : '-'}
+                                      </TableCell>
                                       <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
                                         {country}
                                       </TableCell>
@@ -1973,6 +2397,23 @@ export default function AdminMetafieldSetup() {
                                             <Plus className="w-3.5 h-3.5" />
                                             <span>Needs Creation</span>
                                           </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => createSingleCollection(country)}
+                                            disabled={creatingCollectionCountry === country}
+                                          >
+                                            {creatingCollectionCountry === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            Create
+                                          </Button>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2008,9 +2449,14 @@ export default function AdminMetafieldSetup() {
                                 <TableRow>
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Region</TableHead>
+                                  <TableHead>Preview</TableHead>
+                                  <TableHead>Starting Price</TableHead>
+                                  <TableHead>Network</TableHead>
+                                  <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -2018,11 +2464,30 @@ export default function AdminMetafieldSetup() {
                                   const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
+                                  const meta = collectionMetadata[country];
                                   
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                                       <TableCell className="font-medium">{country}</TableCell>
+                                      <TableCell>
+                                        {meta?.imageUrl ? (
+                                          <img src={meta.imageUrl} alt={country} className="h-10 w-10 object-cover rounded" />
+                                        ) : (
+                                          <div className="h-10 w-10 bg-muted rounded flex items-center justify-center">
+                                            <Globe2 className="h-5 w-5 text-primary" />
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      </TableCell>
+                                      <TableCell>
+                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      </TableCell>
+                                      <TableCell className="text-sm">
+                                        {meta ? `${meta.productCount}` : '-'}
+                                      </TableCell>
                                       <TableCell className="text-xs font-mono bg-muted/30 rounded px-2 py-1">
                                         {country}
                                       </TableCell>
@@ -2040,6 +2505,23 @@ export default function AdminMetafieldSetup() {
                                             <Plus className="w-3.5 h-3.5" />
                                             <span>Needs Creation</span>
                                           </div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {hasCollection ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => createSingleCollection(country)}
+                                            disabled={creatingCollectionCountry === country}
+                                          >
+                                            {creatingCollectionCountry === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            Create
+                                          </Button>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2082,12 +2564,17 @@ export default function AdminMetafieldSetup() {
                 </Button>
               )}
               
-              {isCreatingCollections && (
-                <div className="space-y-2">
-                  <div className="text-sm">
-                    Creating collections... {collectionsProgress.current}/{collectionsProgress.total}
+              {/* Progress Bar */}
+              {isCreatingCollections && collectionsProgress && (
+                <div className="space-y-2 p-3 bg-muted rounded-lg">
+                  <div className="flex justify-between text-sm text-muted-foreground">
+                    <span>Creating collections...</span>
+                    <span className="font-medium">{collectionsProgress.current} / {collectionsProgress.total}</span>
                   </div>
-                  <Progress value={(collectionsProgress.current / collectionsProgress.total) * 100} />
+                  <Progress 
+                    value={(collectionsProgress.current / collectionsProgress.total) * 100} 
+                    className="h-2"
+                  />
                 </div>
               )}
               
@@ -2390,6 +2877,24 @@ export default function AdminMetafieldSetup() {
                 </>
               )}
             </Button>
+            
+            <Button 
+              onClick={setAllProductsNoShipping} 
+              disabled={isSyncing || isPublishing || isSettingNoShipping}
+              variant="outline"
+              className="border-purple-500 text-purple-600 hover:bg-purple-50"
+            >
+              {isSettingNoShipping ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Setting No Shipping...
+                </>
+              ) : (
+                <>
+                  📦 Set All: No Shipping Required
+                </>
+              )}
+            </Button>
           </div>
           
           {isTestMode && (
@@ -2438,6 +2943,30 @@ export default function AdminMetafieldSetup() {
                 <div>• Unchanged: {products.filter(p => p.status === 'unchanged').length}</div>
                 <div>• Errors: {products.filter(p => p.status === 'error').length}</div>
               </div>
+            </div>
+          )}
+
+          {noShippingResults && !isSettingNoShipping && (
+            <div className="mt-4 p-3 bg-purple-50 rounded-lg border border-purple-200 text-sm">
+              <div className="font-medium mb-2 text-purple-800">No Shipping Update Results:</div>
+              <div className="grid grid-cols-3 gap-2 text-xs text-purple-700">
+                <div>✅ Updated: {noShippingResults.updated}</div>
+                <div>⏭️ Already Correct: {noShippingResults.skipped}</div>
+                <div>❌ Errors: {noShippingResults.errors.length}</div>
+              </div>
+              {noShippingResults.errors.length > 0 && (
+                <div className="mt-2 text-xs text-red-600">
+                  <div className="font-medium mb-1">Errors:</div>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {noShippingResults.errors.slice(0, 5).map((err, i) => (
+                      <div key={i} className="pl-2">• {err}</div>
+                    ))}
+                    {noShippingResults.errors.length > 5 && (
+                      <div className="pl-2 font-semibold">• ... and {noShippingResults.errors.length - 5} more errors</div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

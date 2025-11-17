@@ -13,12 +13,11 @@ interface RegionCardProps {
 export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => {
   const navigate = useNavigate();
   
-  // Get image from first product in region
-  const firstProduct = region.products[0];
-  const regionImageUrl = firstProduct ? getProductImageUrl(firstProduct) : null;
-  const regionImageAlt = firstProduct ? getProductImageAlt(firstProduct) : region.displayName;
+  // Use collection image if available, otherwise get from first product
+  const regionImageUrl = region.image || (region.products[0] ? getProductImageUrl(region.products[0]) : null);
+  const regionImageAlt = region.displayName;
   
-  // Calculate best network type from coverage
+  // Use collection bestNetwork if available, otherwise calculate from coverage
   const getBestNetworkFromCoverage = () => {
     const networkTypes = new Set<string>();
     region.coverage.forEach(loc => {
@@ -30,10 +29,10 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
     return 'Network';
   };
   
-  const bestNetwork = getBestNetworkFromCoverage();
+  const bestNetwork = region.bestNetwork || getBestNetworkFromCoverage();
   
   const handleClick = () => {
-    navigate(`/region/${region.regionKey}`);
+    navigate(`/region/${region.handle || region.regionKey}`);
   };
   
   return (
@@ -72,11 +71,6 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
               <h3 className="font-semibold text-lg line-clamp-1 group-hover:text-primary transition-colors">
                 {region.displayName}
               </h3>
-              {region.isMultiRegion && (
-                <Badge variant="secondary" className="text-xs">
-                  {region.countryCount} areas
-                </Badge>
-              )}
             </div>
             
             <p className="text-sm text-muted-foreground mb-2">
@@ -87,7 +81,7 @@ export const RegionCard = ({ region, variant = 'default' }: RegionCardProps) => 
               <Badge variant="outline" className="text-xs">
                 {bestNetwork}
               </Badge>
-              <span>{region.productCount} plans available</span>
+              <span>View plans</span>
             </div>
           </div>
         </div>

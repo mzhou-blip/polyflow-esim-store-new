@@ -435,3 +435,24 @@ export function isLargerScope(scope1: string, scope2: string): boolean {
   const hierarchy = ['single', 'small-multi', 'continental', 'global'];
   return hierarchy.indexOf(scope1) > hierarchy.indexOf(scope2);
 }
+
+/**
+ * Parse collection title to remove eSIM/eSIMs suffix
+ * Examples:
+ *   "Austria eSIMs" → "Austria"
+ *   "Global eSIMs" → "Global"
+ *   "Europe eSIM" → "Europe"
+ */
+export function parseCollectionName(title: string): string {
+  return title.replace(/\s*eSIMs?$/i, '').trim();
+}
+
+/**
+ * Parse collection title for page headers
+ * Examples:
+ *   "Austria eSIMs" → "Austria eSIM Plans"
+ *   "Global eSIMs" → "Global eSIM Plans"
+ */
+export function parseCollectionTitle(title: string): string {
+  return title.replace(/\s*eSIMs?$/i, ' eSIM Plans').trim();
+}

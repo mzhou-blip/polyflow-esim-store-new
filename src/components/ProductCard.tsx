@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Globe } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getNetworkCoverage, getDataBytes, getDuration, getProductImageUrl, getProductImageAlt } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 
@@ -13,6 +13,7 @@ interface ProductCardProps {
 
 export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const coverage = getNetworkCoverage(product);
   const dataBytes = getDataBytes(product);
   const duration = getDuration(product);
@@ -24,7 +25,7 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
   
   const handleDetailsClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigate(`/product/${product.node.handle}`);
+    navigate(`/product/${product.node.handle}`, { state: { from: location.pathname } });
   };
 
   return (

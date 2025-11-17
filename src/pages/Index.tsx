@@ -4,30 +4,111 @@ import { Input } from "@/components/ui/input";
 import { Header } from "@/components/Header";
 import { RegionCard } from "@/components/RegionCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { groupProductsByRegion } from "@/lib/productDataUtils";
+import { useShopifyCollections } from "@/hooks/useShopifyCollections";
 import type { RegionGroup } from "@/types/product";
 import { Search, Loader2 } from "lucide-react";
 import heroImage from "@/assets/hero-image.png";
+import type { ShopifyCollection } from "@/lib/shopify";
+import { parseCollectionName } from "@/lib/productDataUtils";
 
 const Index = () => {
-  const { data: shopifyProducts, isLoading } = useShopifyProducts(250);
+  const { data: shopifyCollections, isLoading, isError } = useShopifyCollections(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
   const [expandedPopular, setExpandedPopular] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  // Map collections to RegionGroup format
+  const mapCollectionsToRegions = (collections: ShopifyCollection[]): RegionGroup[] => {
+    return collections.map(collection => {
+      const title = collection.node.title;
+      const displayName = parseCollectionName(title);
+      const regionKey = collection.node.handle.replace('-esims', '').replace('-esim', '');
+      
+      // Determine if multi-region based on keywords
+      const multiRegionKeywords = ['global', 'europe', 'asia', 'africa', 'americas', 'oceania', 
+                                    'middle east', 'caribbean', 'central america', 'north america', 'south america'];
+      const isMultiRegion = multiRegionKeywords.some(keyword => 
+        displayName.toLowerCase().includes(keyword)
+      );
+      
+      // Parse min price - metafield stores dollars, we need cents for formatPrice
+      const minPrice = collection.node.minPrice?.value 
+        ? Math.round(parseFloat(collection.node.minPrice.value) * 100)
+        : 0;
+      
+      // Get best network - trim whitespace and default to 5G if not specified
+      const bestNetwork = collection.node.bestNetwork?.value?.trim() || '5G';
+      
+      // Get primary flag - for multi-region use globe, for single use country code
+      const primaryFlag = isMultiRegion ? '🌍' : regionKey.toUpperCase().substring(0, 2);
+      
+      return {
+        regionKey,
+        displayName,
+        primaryFlag,
+        regionCodes: [regionKey],
+        coverage: [],
+        products: [], // Collections don't need to store products for home page
+        minPrice,
+        isMultiRegion,
+        countryCount: isMultiRegion ? 10 : 1, // Simplified logic
+        image: collection.node.image?.url,
+        bestNetwork,
+        handle: collection.node.handle,
+      };
+    });
+  };
 
   useEffect(() => {
-    if (shopifyProducts) {
-      const grouped = groupProductsByRegion(shopifyProducts);
-      setRegions(grouped);
+    if (shopifyCollections) {
+      const mappedRegions = mapCollectionsToRegions(shopifyCollections);
+      setRegions(mappedRegions);
     }
-  }, [shopifyProducts]);
+  }, [shopifyCollections]);
+
+  // Filter regions based on search query
+  const filterRegionsBySearch = (regionList: RegionGroup[]): RegionGroup[] => {
+    if (!searchQuery.trim()) {
+      return regionList;
+    }
+    
+    const query = searchQuery.toLowerCase().trim();
+    
+    return regionList.filter(region => {
+      // Search in display name
+      if (region.displayName.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      // Search in region key (e.g., "us", "uk")
+      if (region.regionKey.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      // Search in handle (e.g., "united-states-esim")
+      if (region.handle?.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      return false;
+    });
+  };
 
   const getMostPopular = () => {
-    const sorted = regions.sort((a, b) => b.productCount - a.productCount);
-    return expandedPopular ? sorted : sorted.slice(0, 6);
+    const sorted = [...regions].sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0));
+    const filtered = filterRegionsBySearch(sorted);
+    return expandedPopular ? filtered : filtered.slice(0, 6);
   };
-  const getMultiRegion = () => regions.filter(r => r.isMultiRegion);
-  const getSingleRegion = () => regions.filter(r => !r.isMultiRegion);
+  
+  const getMultiRegion = () => {
+    const multiRegion = regions.filter(r => r.isMultiRegion);
+    return filterRegionsBySearch(multiRegion);
+  };
+  
+  const getSingleRegion = () => {
+    const singleRegion = regions.filter(r => !r.isMultiRegion);
+    return filterRegionsBySearch(singleRegion);
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -64,8 +145,19 @@ const Index = () => {
               <Input
                 type="text"
                 placeholder="Where are you traveling?"
-                className="pl-16 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-16 pr-12 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
               />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label="Clear search"
+                >
+                  ✕
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -81,6 +173,13 @@ const Index = () => {
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : isError ? (
+            <div className="text-center py-16">
+              <p className="text-destructive text-lg">Failed to load collections</p>
+              <p className="text-muted-foreground text-sm mt-2">
+                Please refresh the page or try again later
+              </p>
             </div>
           ) : regions.length === 0 ? (
             <div className="text-center py-16">
@@ -98,15 +197,23 @@ const Index = () => {
               </TabsList>
               
               <TabsContent value="popular" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getMostPopular().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getMostPopular().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No regions found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getMostPopular().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
                 {!expandedPopular && (
                   <div className="text-center">
                     <Button 
@@ -122,27 +229,43 @@ const Index = () => {
               </TabsContent>
               
               <TabsContent value="multi" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getMultiRegion().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getMultiRegion().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No multi-region plans found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getMultiRegion().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
               </TabsContent>
               
               <TabsContent value="single" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getSingleRegion().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getSingleRegion().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No single-region plans found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getSingleRegion().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
           )}

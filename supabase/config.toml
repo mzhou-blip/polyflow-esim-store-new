@@ -3,6 +3,9 @@ project_id = "ddspimcttvpgelogsvxp"
 [functions.shopify-create-collections]
 verify_jwt = false
 
+[functions.shopify-create-collection-metafield-definitions]
+verify_jwt = false
+
 [functions.shopify-list-collections]
 verify_jwt = false
 
@@ -56,3 +59,6 @@ verify_jwt = true
 
 [functions.repair-shopify-fulfillment]
 verify_jwt = true
+
+[functions.shopify-set-no-shipping]
+verify_jwt = false

@@ -36,8 +36,11 @@ export interface RegionGroup {
   regionCodes: string[];
   coverage: LocationNetwork[];
   products: any[]; // ShopifyProduct objects stored here
-  productCount: number;
+  productCount?: number;
   minPrice: number;
   isMultiRegion: boolean;
   countryCount: number;
+  image?: string;
+  bestNetwork?: string;
+  handle?: string;
 }
