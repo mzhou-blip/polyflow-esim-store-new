@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
 -- Create esim_profiles table to store individual eSIM profile data
 CREATE TABLE public.esim_profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -84,7 +86,7 @@ CREATE TRIGGER update_esim_profiles_updated_at
 CREATE TABLE public.esim_shares (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   esim_profile_id UUID NOT NULL REFERENCES public.esim_profiles(id) ON DELETE CASCADE,
-  share_token TEXT UNIQUE NOT NULL DEFAULT encode(gen_random_bytes(32), 'base64'),
+  share_token TEXT UNIQUE NOT NULL DEFAULT encode(extensions.gen_random_bytes(32), 'base64'),
   expires_at TIMESTAMP WITH TIME ZONE DEFAULT (NOW() + INTERVAL '90 days'),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   access_count INTEGER DEFAULT 0,
