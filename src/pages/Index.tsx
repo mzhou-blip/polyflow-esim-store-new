@@ -115,7 +115,7 @@ const Index = () => {
       <Header />
 
       {/* Hero Section */}
-      <section className="relative min-h-[600px] md:min-h-[700px] lg:min-h-[800px] overflow-hidden">
+      <section className="relative min-h-[400px] md:min-h-[500px] lg:min-h-[550px] overflow-hidden">
         <div 
           className="absolute inset-0 bg-cover bg-center bg-no-repeat"
           style={{ backgroundImage: `url(${heroImage})` }}
@@ -128,7 +128,7 @@ const Index = () => {
           }}
         />
         
-        <div className="relative container mx-auto px-4 py-16 md:py-24 lg:py-32 flex flex-col items-center justify-center min-h-[600px] md:min-h-[700px] lg:min-h-[800px]">
+        <div className="relative container mx-auto px-4 py-12 md:py-16 lg:py-20 flex flex-col items-center justify-center min-h-[400px] md:min-h-[500px] lg:min-h-[550px]">
           <div className="text-center max-w-2xl mx-auto">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-foreground leading-[1.1] mb-6">
               Stay Connected on the Go with Roam eSIM
