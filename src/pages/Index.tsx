@@ -15,6 +15,7 @@ const Index = () => {
   const { data: shopifyCollections, isLoading, isError } = useShopifyCollections(250);
   const [regions, setRegions] = useState<RegionGroup[]>([]);
   const [expandedPopular, setExpandedPopular] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Map collections to RegionGroup format
   const mapCollectionsToRegions = (collections: ShopifyCollection[]): RegionGroup[] => {
@@ -65,12 +66,49 @@ const Index = () => {
     }
   }, [shopifyCollections]);
 
+  // Filter regions based on search query
+  const filterRegionsBySearch = (regionList: RegionGroup[]): RegionGroup[] => {
+    if (!searchQuery.trim()) {
+      return regionList;
+    }
+    
+    const query = searchQuery.toLowerCase().trim();
+    
+    return regionList.filter(region => {
+      // Search in display name
+      if (region.displayName.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      // Search in region key (e.g., "us", "uk")
+      if (region.regionKey.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      // Search in handle (e.g., "united-states-esim")
+      if (region.handle?.toLowerCase().includes(query)) {
+        return true;
+      }
+      
+      return false;
+    });
+  };
+
   const getMostPopular = () => {
     const sorted = [...regions].sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0));
-    return expandedPopular ? sorted : sorted.slice(0, 6);
+    const filtered = filterRegionsBySearch(sorted);
+    return expandedPopular ? filtered : filtered.slice(0, 6);
   };
-  const getMultiRegion = () => regions.filter(r => r.isMultiRegion);
-  const getSingleRegion = () => regions.filter(r => !r.isMultiRegion);
+  
+  const getMultiRegion = () => {
+    const multiRegion = regions.filter(r => r.isMultiRegion);
+    return filterRegionsBySearch(multiRegion);
+  };
+  
+  const getSingleRegion = () => {
+    const singleRegion = regions.filter(r => !r.isMultiRegion);
+    return filterRegionsBySearch(singleRegion);
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -107,8 +145,19 @@ const Index = () => {
               <Input
                 type="text"
                 placeholder="Where are you traveling?"
-                className="pl-16 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-16 pr-12 h-14 md:h-16 text-base md:text-lg rounded-full border-border bg-white shadow-xl"
               />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label="Clear search"
+                >
+                  ✕
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -148,15 +197,23 @@ const Index = () => {
               </TabsList>
               
               <TabsContent value="popular" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getMostPopular().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getMostPopular().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No regions found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getMostPopular().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
                 {!expandedPopular && (
                   <div className="text-center">
                     <Button 
@@ -172,27 +229,43 @@ const Index = () => {
               </TabsContent>
               
               <TabsContent value="multi" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getMultiRegion().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getMultiRegion().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No multi-region plans found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getMultiRegion().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
               </TabsContent>
               
               <TabsContent value="single" className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getSingleRegion().map((region, index) => (
-                    <RegionCard 
-                      key={region.regionKey} 
-                      region={region}
-                      variant={index % 2 === 0 ? 'default' : 'accent'}
-                    />
-                  ))}
-                </div>
+                {getSingleRegion().length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-muted-foreground">
+                      No single-region plans found for "{searchQuery}". Try a different search term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {getSingleRegion().map((region, index) => (
+                      <RegionCard 
+                        key={region.regionKey} 
+                        region={region}
+                        variant={index % 2 === 0 ? 'default' : 'accent'}
+                      />
+                    ))}
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
           )}
