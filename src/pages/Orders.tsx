@@ -11,6 +11,8 @@ import { Loader2, ArrowLeft, Package, Search, Calendar, CheckCircle2, Clock } fr
 import { format } from 'date-fns';
 import { useOrderPolling } from '@/hooks/useOrderPolling';
 import { toast } from 'sonner';
+import { useShopifyProducts } from '@/hooks/useShopifyProducts';
+import { matchOrderItemToProduct, getProductImage } from '@/lib/shopifyProductUtils';
 
 interface Order {
   id: string;
@@ -31,6 +33,9 @@ const Orders = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const isReturningFromCheckout = searchParams.get('checkout') === 'success';
   const [pollingEnabled, setPollingEnabled] = useState(isReturningFromCheckout);
+
+  // Fetch Shopify products for image matching
+  const { data: productsData } = useShopifyProducts();
 
   // Poll for new orders when returning from checkout
   const pollingState = useOrderPolling({
@@ -218,13 +223,32 @@ const Orders = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="flex gap-2 flex-wrap">
-                    {order.items?.slice(0, 3).map((item: any, idx: number) => (
-                      <div key={idx} className="text-sm text-muted-foreground">
-                        {item.product_title}{item.variant_title && ` - ${item.variant_title}`}
-                      </div>
-                    ))}
+                    {order.items?.slice(0, 3).map((item: any, idx: number) => {
+                      const products = productsData || [];
+                      const matchedProduct = matchOrderItemToProduct(item, products);
+                      const productImage = getProductImage(matchedProduct);
+                      
+                      return (
+                        <div key={idx} className="flex items-center gap-2 text-sm bg-muted/50 px-3 py-2 rounded-md">
+                          {productImage ? (
+                            <img 
+                              src={productImage}
+                              alt={item.product_title}
+                              className="w-6 h-4 rounded object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <Package className="w-4 h-4 text-muted-foreground" />
+                          )}
+                          <span className="font-medium">{item.product_title}</span>
+                          {item.variant_title && <span className="text-muted-foreground">- {item.variant_title}</span>}
+                        </div>
+                      );
+                    })}
                     {order.items?.length > 3 && (
-                      <div className="text-sm text-muted-foreground">
+                      <div className="text-sm text-muted-foreground bg-muted/50 px-3 py-2 rounded-md">
                         +{order.items.length - 3} more
                       </div>
                     )}

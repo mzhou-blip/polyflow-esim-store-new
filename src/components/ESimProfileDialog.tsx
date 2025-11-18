@@ -22,6 +22,7 @@ interface ESimProfileDialogProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   readOnly?: boolean;
+  productImage?: string | null;
 }
 
 export const ESimProfileDialog = ({ 
@@ -31,7 +32,8 @@ export const ESimProfileDialog = ({
   onShare, 
   onRefresh,
   isRefreshing = false,
-  readOnly = false 
+  readOnly = false,
+  productImage 
 }: ESimProfileDialogProps) => {
   if (!esim) return null;
 
@@ -93,9 +95,9 @@ export const ESimProfileDialog = ({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            {esim.productImageUrl ? (
+            {productImage ? (
               <img 
-                src={esim.productImageUrl}
+                src={productImage}
                 alt={esim.productTitle}
                 className="w-12 h-9 rounded object-cover"
                 onError={(e) => {

@@ -13,6 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Search, Grid3x3, List, Loader2 } from "lucide-react";
 import { ParsedESimProfile, mapDatabaseToUI, isActiveStatus, isEndedStatus } from "@/lib/esimDataMapper";
 import { toast } from "sonner";
+import { useShopifyProducts } from "@/hooks/useShopifyProducts";
+import { matchESimToProduct, getProductImage } from "@/lib/shopifyProductUtils";
 
 const MyESims = () => {
   const { user } = useAuth();
@@ -32,6 +34,9 @@ const MyESims = () => {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  // Fetch Shopify products for image matching
+  const { data: productsData } = useShopifyProducts();
 
   useEffect(() => {
     if (user) {
@@ -53,7 +58,7 @@ const MyESims = () => {
         .from('esim_profiles')
         .select(`
           *,
-          orders!inner(shopify_order_number)
+          orders!inner(shopify_order_number, items)
         `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -342,16 +347,23 @@ const MyESims = () => {
                 ? "grid md:grid-cols-2 lg:grid-cols-3 gap-4"
                 : "space-y-3"
             }>
-              {filteredEsims.map(esim => (
-                <ESimProfileCard
-                  key={esim.id}
-                  esim={esim}
-                  onViewDetails={() => handleViewDetails(esim)}
-                  onShare={() => handleShare(esim)}
-                  onRefresh={() => handleRefresh(esim.id)}
-                  isRefreshing={refreshing === esim.id}
-                />
-              ))}
+              {filteredEsims.map(esim => {
+                const products = productsData || [];
+                const matchedProduct = matchESimToProduct(esim, products);
+                const productImage = getProductImage(matchedProduct);
+                
+                return (
+                  <ESimProfileCard
+                    key={esim.id}
+                    esim={esim}
+                    onViewDetails={() => handleViewDetails(esim)}
+                    onShare={() => handleShare(esim)}
+                    onRefresh={() => handleRefresh(esim.id)}
+                    isRefreshing={refreshing === esim.id}
+                    productImage={productImage}
+                  />
+                );
+              })}
             </div>
           )}
         </div>
@@ -374,6 +386,7 @@ const MyESims = () => {
           }
         }}
         isRefreshing={selectedEsim ? refreshing === selectedEsim.id : false}
+        productImage={selectedEsim ? getProductImage(matchESimToProduct(selectedEsim, productsData || [])) : null}
       />
 
       <ShareDialog
