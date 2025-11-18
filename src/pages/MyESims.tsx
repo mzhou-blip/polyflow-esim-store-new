@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
-import { ESimProfileCard } from "@/components/ESimProfileCard";
-import { ESimProfileDialog } from "@/components/ESimProfileDialog";
+import { ESimProfileCardWithImage } from "@/components/ESimProfileCardWithImage";
+import { ESimProfileDialogWithImage } from "@/components/ESimProfileDialogWithImage";
 import { ShareDialog } from "@/components/ShareDialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Search, Grid3x3, List, Loader2 } from "lucide-react";
 import { ParsedESimProfile, mapDatabaseToUI, isActiveStatus, isEndedStatus } from "@/lib/esimDataMapper";
 import { toast } from "sonner";
-import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { matchESimToProduct, getProductImage } from "@/lib/shopifyProductUtils";
+import { useShopifyProduct } from "@/hooks/useShopifyProduct";
+import { getProductImage } from "@/lib/shopifyProductUtils";
 
 const MyESims = () => {
   const { user } = useAuth();
@@ -34,9 +34,6 @@ const MyESims = () => {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-
-  // Fetch Shopify products for image matching
-  const { data: productsData } = useShopifyProducts();
 
   useEffect(() => {
     if (user) {
@@ -347,30 +344,23 @@ const MyESims = () => {
                 ? "grid md:grid-cols-2 lg:grid-cols-3 gap-4"
                 : "space-y-3"
             }>
-              {filteredEsims.map(esim => {
-                const products = productsData || [];
-                const matchedProduct = matchESimToProduct(esim, products);
-                const productImage = getProductImage(matchedProduct);
-                
-                return (
-                  <ESimProfileCard
-                    key={esim.id}
-                    esim={esim}
-                    onViewDetails={() => handleViewDetails(esim)}
-                    onShare={() => handleShare(esim)}
-                    onRefresh={() => handleRefresh(esim.id)}
-                    isRefreshing={refreshing === esim.id}
-                    productImage={productImage}
-                  />
-                );
-              })}
+              {filteredEsims.map(esim => (
+                <ESimProfileCardWithImage
+                  key={esim.id}
+                  esim={esim}
+                  onViewDetails={() => handleViewDetails(esim)}
+                  onShare={() => handleShare(esim)}
+                  onRefresh={() => handleRefresh(esim.id)}
+                  isRefreshing={refreshing === esim.id}
+                />
+              ))}
             </div>
           )}
         </div>
       </div>
 
       {/* Dialogs */}
-      <ESimProfileDialog
+      <ESimProfileDialogWithImage
         esim={selectedEsim}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -386,7 +376,6 @@ const MyESims = () => {
           }
         }}
         isRefreshing={selectedEsim ? refreshing === selectedEsim.id : false}
-        productImage={selectedEsim ? getProductImage(matchESimToProduct(selectedEsim, productsData || [])) : null}
       />
 
       <ShareDialog

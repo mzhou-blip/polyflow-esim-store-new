@@ -10,8 +10,8 @@ import { toast } from 'sonner';
 import { Loader2, ArrowLeft, Copy, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { format } from 'date-fns';
-import { ESimProfileCard } from '@/components/ESimProfileCard';
-import { ESimProfileDialog } from '@/components/ESimProfileDialog';
+import { ESimProfileCardWithImage } from '@/components/ESimProfileCardWithImage';
+import { ESimProfileDialogWithImage } from '@/components/ESimProfileDialogWithImage';
 import { ShareDialog } from '@/components/ShareDialog';
 import { ParsedESimProfile, mapDatabaseToUI, groupESimsByProduct } from '@/lib/esimDataMapper';
 
@@ -473,7 +473,7 @@ const OrderDetail = () => {
                   </div>
                   <div className="grid md:grid-cols-2 gap-3">
                     {group.esims.map((esim) => (
-                      <ESimProfileCard
+                      <ESimProfileCardWithImage
                         key={esim.iccid}
                         esim={esim}
                         onViewDetails={() => handleViewDetails(esim)}
@@ -619,7 +619,7 @@ const OrderDetail = () => {
       </div>
 
       {/* Dialogs */}
-      <ESimProfileDialog
+      <ESimProfileDialogWithImage
         esim={selectedEsim}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
