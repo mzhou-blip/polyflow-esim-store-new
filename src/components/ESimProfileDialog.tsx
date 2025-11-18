@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { Copy, Download, Share2, RefreshCw, Loader2, Info, Search } from "lucide-react";
-import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, formatBytes, getRegionFlagUrl, getStatusDescription, isActiveStatus } from "@/lib/esimDataMapper";
+import { Copy, Download, Share2, RefreshCw, Loader2, Info, Search, Globe } from "lucide-react";
+import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, formatBytes, getStatusDescription, isActiveStatus } from "@/lib/esimDataMapper";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
@@ -93,11 +93,20 @@ export const ESimProfileDialog = ({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <img 
-              src={getRegionFlagUrl(esim.regionCode || esim.region)} 
-              alt={esim.region}
-              className="w-12 h-9 rounded object-cover"
-            />
+            {esim.productImageUrl ? (
+              <img 
+                src={esim.productImageUrl}
+                alt={esim.productTitle}
+                className="w-12 h-9 rounded object-cover"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-12 h-9 rounded bg-muted flex items-center justify-center">
+                <Globe className="w-6 h-6 text-muted-foreground" />
+              </div>
+            )}
             <div className="flex-1">
               <DialogTitle className="text-xl">{esim.productTitle}</DialogTitle>
               <p className="text-sm text-muted-foreground">{esim.region}</p>
@@ -332,31 +341,29 @@ export const ESimProfileDialog = ({
               {filteredCoverage.length > 0 ? (
                 <div className="space-y-2 max-h-[400px] overflow-y-auto">
                   {filteredCoverage.map((country) => (
-                    <div key={country.locationCode} className="flex items-center gap-3 p-3 rounded-lg border">
-                      {/* Flag */}
-                <img 
-                  src={
-                    country.locationLogo?.startsWith('http') 
-                      ? country.locationLogo 
-                      : `https://flagcdn.com/w80/${country.locationCode.toLowerCase()}.png`
-                  }
-                  alt={country.locationName}
-                  className="w-8 h-8 rounded-full object-cover"
-                />
-                      
-                      {/* Country Name */}
-                      <span className="flex-1 font-medium">{country.locationName}</span>
-                      
-                      {/* Network List */}
-                      <div className="flex flex-col gap-1">
-                        {country.operatorList.map((operator, idx) => (
-                          <div key={idx} className="flex items-center gap-3 text-sm">
-                            <span className="font-medium min-w-[32px]">{operator.networkType}</span>
-                            <span className="text-muted-foreground">{operator.operatorName}</span>
-                          </div>
-                        ))}
-                      </div>
+                  <div key={country.locationCode} className="flex items-center gap-3 p-3 rounded-lg border">
+                    {/* Flag - only show if locationLogo is a full URL */}
+                    {country.locationLogo && country.locationLogo.startsWith('http') && (
+                      <img 
+                        src={country.locationLogo}
+                        alt={country.locationName}
+                        className="w-8 h-8 rounded-full object-cover"
+                      />
+                    )}
+                    
+                    {/* Country Name */}
+                    <span className="flex-1 font-medium">{country.locationName}</span>
+                    
+                    {/* Network List */}
+                    <div className="flex flex-col gap-1">
+                      {country.operatorList.map((operator, idx) => (
+                        <div key={idx} className="flex items-center gap-3 text-sm">
+                          <span className="font-medium min-w-[32px]">{operator.networkType}</span>
+                          <span className="text-muted-foreground">{operator.operatorName}</span>
+                        </div>
+                      ))}
                     </div>
+                  </div>
                   ))}
                 </div>
               ) : (
