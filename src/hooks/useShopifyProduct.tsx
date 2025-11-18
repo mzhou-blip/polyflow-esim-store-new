@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { storefrontApiRequest, PRODUCT_BY_ID_QUERY } from '@/lib/shopify';
 
-export function useShopifyProduct(productId: string | null | undefined) {
+export function useShopifyProduct(rawProductId: string | number | null | undefined) {
   return useQuery({
-    queryKey: ['shopify-product', productId],
+    queryKey: ['shopify-product', rawProductId],
     queryFn: async () => {
-      if (!productId) return null;
+      if (!rawProductId) return null;
 
-      const data = await storefrontApiRequest(PRODUCT_BY_ID_QUERY, { id: productId });
+      const asString = String(rawProductId);
+
+      // If it's already a GID, use as-is; otherwise convert numeric ID to GID format
+      const id = asString.startsWith('gid://')
+        ? asString
+        : `gid://shopify/Product/${asString}`;
+
+      const data = await storefrontApiRequest(PRODUCT_BY_ID_QUERY, { id });
       
       if (!data?.data?.product) {
         return null;
@@ -18,7 +25,7 @@ export function useShopifyProduct(productId: string | null | undefined) {
         node: data.data.product
       };
     },
-    enabled: !!productId,
+    enabled: !!rawProductId,
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 30 * 60 * 1000, // 30 minutes
   });

@@ -92,7 +92,7 @@ const OrderDetail = () => {
         .from('esim_profiles')
         .select(`
           *,
-          orders!inner(shopify_order_number)
+          orders!inner(shopify_order_number, items)
         `)
         .eq('order_id', id)
         .eq('user_id', user.id);
