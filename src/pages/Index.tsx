@@ -97,7 +97,7 @@ const Index = () => {
   const getMostPopular = () => {
     const sorted = [...regions].sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0));
     const filtered = filterRegionsBySearch(sorted);
-    return expandedPopular ? filtered : filtered.slice(0, 6);
+    return expandedPopular ? filtered : filtered.slice(0, 16);
   };
   
   const getMultiRegion = () => {
