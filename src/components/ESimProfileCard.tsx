@@ -12,9 +12,10 @@ interface ESimProfileCardProps {
   onShare: () => void;
   onRefresh: () => void;
   isRefreshing?: boolean;
+  productImage?: string | null;
 }
 
-export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRefreshing = false }: ESimProfileCardProps) => {
+export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRefreshing = false, productImage }: ESimProfileCardProps) => {
   // Calculate total data in bytes
   const totalDataBytes = esim.dataUnit === 'GB' 
     ? esim.dataAmount * 1024 * 1024 * 1024 
@@ -30,9 +31,9 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
         {/* Header: Region + Status */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            {esim.productImageUrl ? (
+            {productImage ? (
               <img 
-                src={esim.productImageUrl}
+                src={productImage}
                 alt={esim.productTitle}
                 className="w-8 h-6 rounded object-cover flex-shrink-0"
                 onError={(e) => {
