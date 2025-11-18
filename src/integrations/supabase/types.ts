@@ -82,6 +82,7 @@ export type Database = {
           price_amount: number | null
           price_currency: string | null
           product_code: string
+          product_image_url: string | null
           product_title: string
           purchased_at: string
           qr_code_url: string | null
@@ -112,6 +113,7 @@ export type Database = {
           price_amount?: number | null
           price_currency?: string | null
           product_code: string
+          product_image_url?: string | null
           product_title: string
           purchased_at?: string
           qr_code_url?: string | null
@@ -142,6 +144,7 @@ export type Database = {
           price_amount?: number | null
           price_currency?: string | null
           product_code?: string
+          product_image_url?: string | null
           product_title?: string
           purchased_at?: string
           qr_code_url?: string | null

@@ -46,6 +46,7 @@ export interface ParsedESimProfile {
   expiresAt?: string;
   lastSyncedAt?: string;
   shopifyOrderNumber?: string;
+  productImageUrl?: string;
 }
 
 export interface ProductESimGroup {
@@ -213,6 +214,7 @@ export function mapDatabaseToUI(record: any): ParsedESimProfile {
     expiresAt: record.expires_at || undefined,
     lastSyncedAt: record.last_synced_at || undefined,
     shopifyOrderNumber,
+    productImageUrl: record.product_image_url || undefined,
   };
 }
 
