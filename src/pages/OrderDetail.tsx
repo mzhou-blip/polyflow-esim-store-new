@@ -10,10 +10,12 @@ import { toast } from 'sonner';
 import { Loader2, ArrowLeft, Copy, QrCode, Package, CheckCircle2, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { format } from 'date-fns';
-import { ESimProfileCardWithImage } from '@/components/ESimProfileCardWithImage';
-import { ESimProfileDialogWithImage } from '@/components/ESimProfileDialogWithImage';
+import { ESimProfileCard } from '@/components/ESimProfileCard';
+import { ESimProfileDialog } from '@/components/ESimProfileDialog';
 import { ShareDialog } from '@/components/ShareDialog';
 import { ParsedESimProfile, mapDatabaseToUI, groupESimsByProduct } from '@/lib/esimDataMapper';
+import { useShopifyProducts } from '@/hooks/useShopifyProducts';
+import { matchESimToProduct, getProductImage } from '@/lib/shopifyProductUtils';
 
 interface OrderData {
   id: string;
@@ -53,6 +55,10 @@ const OrderDetail = () => {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [shareEsimId, setShareEsimId] = useState<string>("");
   const [shareProductTitle, setShareProductTitle] = useState<string>("");
+
+  // Fetch all products for matching
+  const { data: productsData } = useShopifyProducts();
+  const products = productsData || [];
 
   useEffect(() => {
     if (user && id) {
@@ -472,15 +478,21 @@ const OrderDetail = () => {
                     </div>
                   </div>
                   <div className="grid md:grid-cols-2 gap-3">
-                    {group.esims.map((esim) => (
-                      <ESimProfileCardWithImage
-                        key={esim.iccid}
-                        esim={esim}
-                        onViewDetails={() => handleViewDetails(esim)}
-                        onShare={() => handleShare(esim)}
-                        onRefresh={() => handleRefreshEsim(esim.id || '')}
-                      />
-                    ))}
+                    {group.esims.map((esim) => {
+                      const matchedProduct = matchESimToProduct(esim, products);
+                      const productImage = getProductImage(matchedProduct);
+
+                      return (
+                        <ESimProfileCard
+                          key={esim.iccid}
+                          esim={esim}
+                          onViewDetails={() => handleViewDetails(esim)}
+                          onShare={() => handleShare(esim)}
+                          onRefresh={() => handleRefreshEsim(esim.id || '')}
+                          productImage={productImage}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -619,7 +631,7 @@ const OrderDetail = () => {
       </div>
 
       {/* Dialogs */}
-      <ESimProfileDialogWithImage
+      <ESimProfileDialog
         esim={selectedEsim}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -634,6 +646,7 @@ const OrderDetail = () => {
             handleRefreshEsim(selectedEsim.id || '');
           }
         }}
+        productImage={selectedEsim ? getProductImage(matchESimToProduct(selectedEsim, products)) : null}
       />
 
       <ShareDialog
