@@ -138,6 +138,55 @@ export async function storefrontApiRequest(query: string, variables: any = {}) {
   return data;
 }
 
+// Fetch single product by ID
+export const PRODUCT_BY_ID_QUERY = `
+  query GetProductById($id: ID!) {
+    product(id: $id) {
+      id
+      title
+      description
+      handle
+      tags
+      priceRange {
+        minVariantPrice {
+          amount
+          currencyCode
+        }
+      }
+      images(first: 5) {
+        edges {
+          node {
+            url
+            altText
+          }
+        }
+      }
+      variants(first: 10) {
+        edges {
+          node {
+            id
+            title
+            sku
+            price {
+              amount
+              currencyCode
+            }
+            availableForSale
+            selectedOptions {
+              name
+              value
+            }
+          }
+        }
+      }
+      options {
+        name
+        values
+      }
+    }
+  }
+`;
+
 // Fetch products query
 export const PRODUCTS_QUERY = `
   query GetProducts($first: Int!) {
