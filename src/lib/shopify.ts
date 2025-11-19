@@ -138,6 +138,91 @@ export async function storefrontApiRequest(query: string, variables: any = {}) {
   return data;
 }
 
+// Search products by query (SKU, title, metafields, etc.)
+export const PRODUCTS_SEARCH_QUERY = `
+  query SearchProducts($query: String!, $first: Int = 5) {
+    products(first: $first, query: $query) {
+      edges {
+        node {
+          id
+          title
+          description
+          handle
+          tags
+          priceRange {
+            minVariantPrice {
+              amount
+              currencyCode
+            }
+          }
+          images(first: 5) {
+            edges {
+              node {
+                url
+                altText
+              }
+            }
+          }
+          variants(first: 10) {
+            edges {
+              node {
+                id
+                title
+                sku
+                price {
+                  amount
+                  currencyCode
+                }
+                availableForSale
+                selectedOptions {
+                  name
+                  value
+                }
+              }
+            }
+          }
+          options {
+            name
+            values
+          }
+          roamCode: metafield(namespace: "roam", key: "product_code") {
+            value
+          }
+          regionCodes: metafield(namespace: "roam", key: "region_codes") {
+            value
+          }
+          dataBytes: metafield(namespace: "roam", key: "data_bytes") {
+            value
+          }
+          dataDisplay: metafield(namespace: "roam", key: "data_display") {
+            value
+          }
+          durationAmount: metafield(namespace: "roam", key: "duration_amount") {
+            value
+          }
+          durationUnit: metafield(namespace: "roam", key: "duration_unit") {
+            value
+          }
+          durationDisplay: metafield(namespace: "roam", key: "duration_display") {
+            value
+          }
+          networkCoverage: metafield(namespace: "roam", key: "network_coverage") {
+            value
+          }
+          collections(first: 10) {
+            edges {
+              node {
+                handle
+                title
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
 // Fetch single product by ID
 export const PRODUCT_BY_ID_QUERY = `
   query GetProductById($id: ID!) {
