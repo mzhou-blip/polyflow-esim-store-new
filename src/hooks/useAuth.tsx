@@ -29,22 +29,36 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         // Sync cart when user logs in
         if (event === 'SIGNED_IN' && session?.user) {
-          console.log('👤 User signed in, syncing cart...');
+          console.log('👤 User signed in, checking cart state...');
           
           // Defer backend calls to avoid deadlock
           setTimeout(async () => {
             try {
-              const { data: profile } = await supabase
-                .from('profiles')
-                .select('email')
-                .eq('id', session.user!.id)
-                .single();
+              // First, let setUserId run to check DB cart
+              await setUserId(session.user!.id);
               
-              if (profile?.email) {
-                await syncCartWithUser(session.user!.id, profile.email);
+              // Then, only sync if we have a local cart and DB didn't have one
+              const { cartId, items } = useCartStore.getState();
+              
+              // Only sync if:
+              // 1. We have a cartId locally (anonymous cart)
+              // 2. We have items in cart (not already cleared)
+              if (cartId && items.length > 0) {
+                const { data: profile } = await supabase
+                  .from('profiles')
+                  .select('email')
+                  .eq('id', session.user!.id)
+                  .single();
+                
+                if (profile?.email) {
+                  console.log('🔄 Syncing anonymous cart with user');
+                  await syncCartWithUser(session.user!.id, profile.email);
+                }
+              } else {
+                console.log('ℹ️ No cart to sync (already cleared or loaded from DB)');
               }
             } catch (e) {
-              console.error('Error loading profile for cart sync:', e);
+              console.error('Error in cart sync flow:', e);
             }
           }, 0);
         }

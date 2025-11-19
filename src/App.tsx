@@ -51,6 +51,26 @@ const App = () => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkPendingCheckout();
+        
+        // Also verify cart is still valid
+        const { cartId, userId } = useCartStore.getState();
+        if (cartId && userId) {
+          // Silently check if cart should still exist
+          import('@/integrations/supabase/client').then(({ supabase }) => {
+            supabase
+              .from('shopify_carts')
+              .select('shopify_cart_id')
+              .eq('user_id', userId)
+              .eq('shopify_cart_id', cartId)
+              .maybeSingle()
+              .then(({ data }) => {
+                if (!data) {
+                  console.log('🗑️ Cart no longer in DB - clearing on visibility change');
+                  useCartStore.getState().clearCart();
+                }
+              });
+          });
+        }
       }
     };
     
