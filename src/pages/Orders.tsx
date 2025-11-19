@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Loader2, ArrowLeft, Package, Search, Calendar, CheckCircle2, Clock } from 'lucide-react';
+import { Loader2, Package, Search, Calendar, CheckCircle2, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { useOrderPolling } from '@/hooks/useOrderPolling';
 import { toast } from 'sonner';
 import { OrderItemWithImage } from '@/components/OrderItemWithImage';
+import { Header } from '@/components/Header';
 
 interface Order {
   id: string;
@@ -139,14 +140,13 @@ const Orders = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
-      <div className="max-w-6xl mx-auto space-y-6 py-8">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/')}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold">My Orders</h1>
+    <>
+      <Header />
+      <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
+        <div className="max-w-6xl mx-auto space-y-6 py-8 px-4">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="text-3xl font-bold">My Orders</h1>
             <p className="text-muted-foreground">Track and manage your eSIM orders</p>
           </div>
           <Button variant="outline" onClick={() => navigate('/profile')}>
@@ -235,6 +235,7 @@ const Orders = () => {
         )}
       </div>
     </div>
+    </>
   );
 };
 
