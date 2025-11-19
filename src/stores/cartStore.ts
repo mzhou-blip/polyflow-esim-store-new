@@ -68,16 +68,49 @@ export const useCartStore = create<CartStore>()(
 
       // Load cart from Shopify with validation
       loadCart: async () => {
-        const { cartId } = get();
+        const { cartId, userId } = get();
         if (!cartId) {
           set({ items: [] });
           return;
         }
 
-        console.log('📦 Loading cart from Shopify...', cartId);
+        console.log('📦 Loading cart from Shopify...', { cartId, userId });
         set({ isLoading: true });
 
         try {
+          // Step 1: Check if this cart was used in a recent order (last 24 hours)
+          if (userId) {
+            const { supabase } = await import('@/integrations/supabase/client');
+            const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+            
+            const { data: recentOrders } = await supabase
+              .from('orders')
+              .select('id')
+              .eq('user_id', userId)
+              .gte('created_at', oneDayAgo)
+              .limit(1);
+            
+            if (recentOrders && recentOrders.length > 0) {
+              // User has a recent order - this cart might be stale
+              console.log('⚠️ Recent order detected - checking if cart is stale');
+              
+              // Verify cart still exists in DB
+              const { data: dbCart } = await supabase
+                .from('shopify_carts')
+                .select('shopify_cart_id')
+                .eq('user_id', userId)
+                .eq('shopify_cart_id', cartId)
+                .maybeSingle();
+              
+              if (!dbCart) {
+                console.log('🗑️ Cart not in DB after recent order - clearing stale cart');
+                await get().clearCart();
+                return;
+              }
+            }
+          }
+
+          // Step 2: Load from Shopify
           const data = await storefrontApiRequest(CART_QUERY, { cartId });
           
           if (!data?.data?.cart) {
@@ -316,34 +349,51 @@ export const useCartStore = create<CartStore>()(
 
       // Set user ID and load their cart
       setUserId: async (userId: string | null) => {
+        const previousCartId = get().cartId;
+        console.log('👤 setUserId called', { userId, previousCartId });
         set({ userId });
 
-        if (userId) {
-          // Load cart from database
-          try {
-            const { supabase } = await import('@/integrations/supabase/client');
-            const { data } = await supabase
-              .from('shopify_carts')
-              .select('shopify_cart_id')
-              .eq('user_id', userId)
-              .single();
+        if (!userId) {
+          // User signed out - keep anonymous cart
+          return;
+        }
 
-            if (data?.shopify_cart_id) {
-              set({ cartId: data.shopify_cart_id });
-              await get().loadCart();
-              console.log('✅ Loaded user cart from database');
-            }
-          } catch (error) {
+        // User signed in - check DB for their cart
+        try {
+          const { supabase } = await import('@/integrations/supabase/client');
+          const { data, error } = await supabase
+            .from('shopify_carts')
+            .select('shopify_cart_id')
+            .eq('user_id', userId)
+            .maybeSingle(); // Use maybeSingle to distinguish "no row" from "error"
+
+          if (error) {
             console.error('❌ Error loading user cart:', error);
+            // On DB error, keep local cart as fallback
+            return;
           }
+
+          if (data?.shopify_cart_id) {
+            // Case 1: User has a cart in DB
+            console.log('✅ Found user cart in DB:', data.shopify_cart_id);
+            set({ cartId: data.shopify_cart_id });
+            await get().loadCart();
+          } else {
+            // Case 2: User has NO cart in DB (e.g., after order webhook cleared it)
+            // This means any local cartId is STALE and must be cleared
+            console.log('ℹ️ No cart in DB for user - clearing stale local cart');
+            set({ items: [], cartId: null, checkoutUrl: null });
+          }
+        } catch (error) {
+          console.error('❌ Unexpected error in setUserId:', error);
         }
       },
 
       // Sync anonymous cart with logged-in user
       syncCartWithUser: async (userId: string, email: string) => {
-        const { cartId } = get();
+        const { cartId, items } = get();
         
-        console.log('🔄 Syncing cart with user...', { userId, hasCartId: !!cartId });
+        console.log('🔄 Syncing cart with user...', { userId, cartId, itemCount: items.length });
 
         if (cartId) {
           try {
