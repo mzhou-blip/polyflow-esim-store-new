@@ -201,9 +201,16 @@
           <!-- View Order Button -->
           <tr>
             <td style="padding: 0 30px 30px 30px; text-align: center;">
-              <a href="{{ order.order_status_url }}" style="display: inline-block; background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%); color: #ffffff; text-decoration: none; padding: 16px 32px; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 6px rgba(139, 92, 246, 0.3);">
-                View Order Details
-              </a>
+              {% if order.metafields.custom.internal_order_id %}
+                <a href="https://YOUR_DOMAIN_HERE/order/{{ order.metafields.custom.internal_order_id }}" style="display: inline-block; background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%); color: #ffffff; text-decoration: none; padding: 16px 32px; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 6px rgba(139, 92, 246, 0.3);">
+                  View Order Details
+                </a>
+              {% else %}
+                <!-- Fallback to Shopify's order status page if metafield not found -->
+                <a href="{{ order.order_status_url }}" style="display: inline-block; background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%); color: #ffffff; text-decoration: none; padding: 16px 32px; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 6px rgba(139, 92, 246, 0.3);">
+                  View Order Details
+                </a>
+              {% endif %}
             </td>
           </tr>
           
