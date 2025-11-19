@@ -14,6 +14,7 @@ import { ESimCardWithProductImage } from '@/components/ESimCardWithProductImage'
 import { ESimDialogWithProductImage } from '@/components/ESimDialogWithProductImage';
 import { ShareDialog } from '@/components/ShareDialog';
 import { ParsedESimProfile, mapDatabaseToUI, groupESimsByProduct } from '@/lib/esimDataMapper';
+import { Header } from '@/components/Header';
 
 interface OrderData {
   id: string;
@@ -260,14 +261,17 @@ const OrderDetail = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
-      <div className="max-w-4xl mx-auto space-y-6 py-8">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/orders')}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold">Order #{order.shopify_order_number}</h1>
+    <>
+      <Header />
+      <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
+        <div className="max-w-4xl mx-auto space-y-6 py-8">
+          <div className="flex items-center gap-4">
+            <Button variant="ghost" size="sm" onClick={() => navigate('/orders')}>
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Orders
+            </Button>
+            <div className="flex-1">
+              <h1 className="text-3xl font-bold">Order #{order.shopify_order_number}</h1>
             <p className="text-muted-foreground">
               Placed on {format(new Date(order.created_at), 'PPP')}
             </p>
@@ -646,6 +650,7 @@ const OrderDetail = () => {
         onOpenChange={setShareDialogOpen}
       />
     </div>
+    </>
   );
 };
 

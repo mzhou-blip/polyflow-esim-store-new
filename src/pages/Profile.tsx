@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { Loader2, ArrowLeft, User, Mail, Phone, Bell } from 'lucide-react';
+import { Loader2, User, Mail, Phone, Bell } from 'lucide-react';
 import { z } from 'zod';
+import { Header } from '@/components/Header';
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name too long"),
@@ -90,17 +91,14 @@ const Profile = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
-      <div className="max-w-4xl mx-auto space-y-6 py-8">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/')}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
+    <>
+      <Header />
+      <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
+        <div className="max-w-4xl mx-auto space-y-6 py-8">
           <div>
             <h1 className="text-3xl font-bold">Profile Settings</h1>
             <p className="text-muted-foreground">Manage your account information</p>
           </div>
-        </div>
 
         <Card>
           <CardHeader>
@@ -232,6 +230,7 @@ const Profile = () => {
         </Card>
       </div>
     </div>
+    </>
   );
 };
 

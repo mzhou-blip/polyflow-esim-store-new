@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Header } from '@/components/Header';
 
 const OrderLookup = () => {
   const { shopifyOrderNumber } = useParams();
@@ -69,8 +70,10 @@ const OrderLookup = () => {
   }, [shopifyOrderNumber, navigate]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 to-pink-50">
-      <div className="text-center">
+    <>
+      <Header />
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 to-pink-50">
+        <div className="text-center">
         {!error ? (
           <>
             <Loader2 className="h-12 w-12 animate-spin text-purple-600 mx-auto mb-4" />
@@ -98,6 +101,7 @@ const OrderLookup = () => {
         )}
       </div>
     </div>
+    </>
   );
 };
 
