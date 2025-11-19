@@ -92,6 +92,38 @@ The email template uses a hardcoded domain for the "View Order Details" link. Yo
 - The link directs customers to your custom order detail page at `/order/:id`
 - Make sure your domain is correct or customers won't be able to access their order details
 
+### Order Lookup Route
+
+The order confirmation email cannot use the internal UUID because the order record doesn't exist yet when the email is sent. Instead, we use a redirect route:
+
+**Route:** `/order-lookup/:shopifyOrderNumber`
+
+**How it works:**
+1. User clicks link in order confirmation email
+2. URL contains Shopify order number (e.g., `/order-lookup/1002`)
+3. Frontend queries database for matching internal UUID
+4. Redirects to `/order/:uuid` (custom order detail page)
+5. User sees loading state during lookup (~1 second)
+
+**Email template usage (Order Confirmation):**
+```liquid
+<a href="https://your-domain.com/order-lookup/{{ order.name | remove: '#' }}">
+  View your order
+</a>
+```
+
+**Edge cases handled:**
+- Order not found: Shows error, redirects to /orders after 3 seconds
+- Order still processing: Shows helpful message
+- Authentication: User will be prompted to log in when redirected to /order/:uuid
+- Handles both `#1002` and `1002` formats
+
+**Why two different approaches:**
+- **Order confirmation email:** Uses `/order-lookup/:shopifyOrderNumber` (Shopify number available immediately)
+- **Fulfillment email:** Uses `/order/:uuid` directly (internal UUID available as metafield)
+
+This approach ensures both emails link to your custom site with no dead links.
+
 ### Backend Implementation
 
 The metafields are uploaded by these backend functions:
