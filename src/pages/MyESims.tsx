@@ -13,8 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, Search, Grid3x3, List, Loader2 } from "lucide-react";
 import { ParsedESimProfile, mapDatabaseToUI, isActiveStatus, isEndedStatus } from "@/lib/esimDataMapper";
 import { toast } from "sonner";
-import { useShopifyProducts } from "@/hooks/useShopifyProducts";
-import { matchESimToProduct, getProductImage } from "@/lib/shopifyProductUtils";
+import { useShopifyProduct } from "@/hooks/useShopifyProduct";
+import { useShopifyProductBySearch } from "@/hooks/useShopifyProductBySearch";
+import { getProductImage } from "@/lib/shopifyProductUtils";
 
 const MyESims = () => {
   const { user } = useAuth();
@@ -34,10 +35,6 @@ const MyESims = () => {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-
-  // Fetch all products for matching
-  const { data: productsData } = useShopifyProducts();
-  const products = productsData || [];
 
   useEffect(() => {
     if (user) {
@@ -349,20 +346,30 @@ const MyESims = () => {
                 : "space-y-3"
             }>
               {filteredEsims.map(esim => {
-                const matchedProduct = matchESimToProduct(esim, products);
-                const productImage = getProductImage(matchedProduct);
+                const ESimCardWithImage = () => {
+                  const directProduct = useShopifyProduct(esim.orderItems?.product_id);
+                  const skuSearchQuery = !directProduct?.data?.node && esim.orderItems?.variant_sku 
+                    ? `sku:${esim.orderItems.variant_sku}` 
+                    : null;
+                  const skuProduct = useShopifyProductBySearch(skuSearchQuery);
+                  
+                  const product = directProduct?.data?.node ? directProduct.data : skuProduct?.data;
+                  const productImage = getProductImage(product);
 
-                return (
-                  <ESimProfileCard
+                  return (
+                    <ESimProfileCard
                     key={esim.id}
                     esim={esim}
                     onViewDetails={() => handleViewDetails(esim)}
                     onShare={() => handleShare(esim)}
                     onRefresh={() => handleRefresh(esim.id)}
-                    isRefreshing={refreshing === esim.id}
-                    productImage={productImage}
-                  />
-                );
+                      isRefreshing={refreshing === esim.id}
+                      productImage={productImage}
+                    />
+                  );
+                };
+
+                return <ESimCardWithImage key={esim.id} />;
               })}
             </div>
           )}
@@ -370,24 +377,40 @@ const MyESims = () => {
       </div>
 
       {/* Dialogs */}
-      <ESimProfileDialog
-        esim={selectedEsim}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onShare={() => {
-          if (selectedEsim) {
-            handleShare(selectedEsim);
-            setDialogOpen(false);
-          }
-        }}
-        onRefresh={() => {
-          if (selectedEsim) {
-            handleRefresh(selectedEsim.id);
-          }
-        }}
-        isRefreshing={selectedEsim ? refreshing === selectedEsim.id : false}
-        productImage={selectedEsim ? getProductImage(matchESimToProduct(selectedEsim, products)) : null}
-      />
+      {selectedEsim && (() => {
+        const ESimDialogWithImage = () => {
+          const directProduct = useShopifyProduct(selectedEsim.orderItems?.product_id);
+          const skuSearchQuery = !directProduct?.data?.node && selectedEsim.orderItems?.variant_sku 
+            ? `sku:${selectedEsim.orderItems.variant_sku}` 
+            : null;
+          const skuProduct = useShopifyProductBySearch(skuSearchQuery);
+          
+          const product = directProduct?.data?.node ? directProduct.data : skuProduct?.data;
+          const productImage = getProductImage(product);
+
+          return (
+            <ESimProfileDialog
+              esim={selectedEsim}
+              open={dialogOpen}
+              onOpenChange={setDialogOpen}
+              onShare={() => {
+                if (selectedEsim) {
+                  handleShare(selectedEsim);
+                  setDialogOpen(false);
+                }
+              }}
+              onRefresh={() => {
+                if (selectedEsim) {
+                  handleRefresh(selectedEsim.id);
+                }
+              }}
+              isRefreshing={selectedEsim ? refreshing === selectedEsim.id : false}
+              productImage={productImage}
+            />
+          );
+        };
+        return <ESimDialogWithImage />;
+      })()}
 
       <ShareDialog
         esimProfileId={shareEsimId}
