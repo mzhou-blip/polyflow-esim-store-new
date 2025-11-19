@@ -14,6 +14,7 @@ import Auth from "./pages/Auth";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import OrderDetail from "./pages/OrderDetail";
+import OrderLookup from "./pages/OrderLookup";
 import MyESims from "./pages/MyESims";
 import PublicESimProfile from "./pages/PublicESimProfile";
 
@@ -103,6 +104,7 @@ const App = () => {
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
               <Route path="/order/:id" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
+              <Route path="/order-lookup/:shopifyOrderNumber" element={<OrderLookup />} />
               <Route path="/my-esims" element={<ProtectedRoute><MyESims /></ProtectedRoute>} />
               <Route path="/esim-profile/:token" element={<PublicESimProfile />} />
               
