@@ -84,6 +84,12 @@ export async function addESimOrderMetafields(
           key: "esim_activation_code",
           value: profile.lpa_string,
           type: "single_line_text_field"
+        },
+        {
+          namespace: "custom",
+          key: "internal_order_id",
+          value: orderId,
+          type: "single_line_text_field"
         }
       ]
       
@@ -126,6 +132,7 @@ export async function addESimOrderMetafields(
       }
       
       console.log('✅ eSIM metafields added to Shopify order successfully')
+      console.log('📝 Internal order ID added:', orderId)
       return { success: true }
       
     } else {
@@ -169,6 +176,12 @@ export async function addESimOrderMetafields(
               key: "esim_profiles",
               value: JSON.stringify(esimData),
               type: "json"
+            },
+            {
+              namespace: "custom",
+              key: "internal_order_id",
+              value: orderId,
+              type: "single_line_text_field"
             }
           ]
         }
@@ -183,6 +196,7 @@ export async function addESimOrderMetafields(
       }
       
       console.log(`✅ ${esimProfiles.length} eSIM profiles added as metafield array`)
+      console.log('📝 Internal order ID added:', orderId)
       return { success: true }
     }
     

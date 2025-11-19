@@ -46,6 +46,7 @@ Our backend automatically uploads these metafields to Shopify orders **before** 
 | `custom.esim_profiles` | JSON array of all eSIM profiles in order | `{{ order.metafields.custom.esim_profiles }}` |
 | `custom.esim_qr_code_url` | QR code URL (single eSIM orders) | `{{ order.metafields.custom.esim_qr_code_url }}` |
 | `custom.esim_activation_code` | Activation code (single eSIM orders) | `{{ order.metafields.custom.esim_activation_code }}` |
+| `custom.internal_order_id` | UUID from our internal database | `{{ order.metafields.custom.internal_order_id }}` |
 
 #### eSIM Profile Structure (in `esim_profiles` array)
 
@@ -71,6 +72,26 @@ These metafields are still uploaded to products but are **NOT displayed** in the
 
 If you need to add these back, search for comments in the template that say `<!-- Product Details -->`.
 
+### Domain Configuration
+
+The email template uses a hardcoded domain for the "View Order Details" link. You need to update this in the template:
+
+**Location:** Line ~204 in `order-fulfillment.liquid`
+
+**Replace `YOUR_DOMAIN_HERE` with:**
+- Production custom domain: `yourstore.com` (or whatever your custom domain is)
+- OR Lovable staging: `your-project-name.lovable.app`
+
+**Example:**
+```liquid
+<a href="https://myesimstore.com/order/{{ order.metafields.custom.internal_order_id }}">
+```
+
+**Important Notes:**
+- Old orders without the `internal_order_id` metafield will fallback to Shopify's order status page
+- The link directs customers to your custom order detail page at `/order/:id`
+- Make sure your domain is correct or customers won't be able to access their order details
+
 ### Backend Implementation
 
 The metafields are uploaded by these backend functions:
@@ -79,11 +100,12 @@ The metafields are uploaded by these backend functions:
 - Called automatically during order fulfillment
 - Fetches eSIM profiles from database
 - Uploads metafields to Shopify via Admin API
+- **Now includes internal order UUID** for linking back to our app
 
 **Fulfillment Flow:**
 1. Order placed → Roam API creates eSIM
 2. eSIM data stored in `esim_profiles` table
-3. Backend function uploads metafields to Shopify
+3. Backend function uploads metafields to Shopify (including `internal_order_id`)
 4. Shopify fulfillment created
 5. **Email sent** (with metafields already attached)
 

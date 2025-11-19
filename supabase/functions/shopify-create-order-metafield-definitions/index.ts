@@ -51,6 +51,13 @@ Deno.serve(async (req) => {
         type: 'json',
         pinned: false,
       },
+      {
+        key: 'internal_order_id',
+        name: 'Internal Order ID',
+        description: 'UUID from our internal database linking to the order detail page',
+        type: 'single_line_text_field',
+        pinned: true,
+      },
     ];
 
     const results = [];
