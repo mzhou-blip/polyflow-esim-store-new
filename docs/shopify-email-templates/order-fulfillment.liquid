@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your eSIM is Ready!</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6;">
+  
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 40px 20px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+          
+          <!-- Header -->
+          <tr>
+            <td style="background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%); padding: 40px 30px; text-align: center;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 700;">🎉 Your eSIM is Ready to Use!</h1>
+              <p style="color: #E9D5FF; margin: 15px 0 0 0; font-size: 16px;">Your order has been fulfilled and your eSIM is activated</p>
+            </td>
+          </tr>
+          
+          <!-- Order Info -->
+          <tr>
+            <td style="padding: 30px;">
+              <p style="color: #374151; margin: 0 0 10px 0; font-size: 15px;">Hi {{ customer.first_name | default: "there" }},</p>
+              <p style="color: #6B7280; margin: 0 0 20px 0; font-size: 14px; line-height: 1.6;">Great news! Your eSIM order <strong>{{ order.name }}</strong> is now active and ready to install on your device. Follow the instructions below to get connected.</p>
+            </td>
+          </tr>
+          
+          <!-- eSIM Details Section -->
+          <tr>
+            <td style="padding: 0 30px 30px 30px;">
+              <div style="background: linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%); padding: 25px; border-radius: 12px; border: 2px solid #8B5CF6;">
+                <h2 style="color: #6B21A8; margin: 0 0 20px 0; font-size: 22px;">📱 Your eSIM Details</h2>
+                
+                {% if order.metafields.custom.esim_profiles %}
+                  <!-- Multiple eSIMs -->
+                  {% assign esim_profiles = order.metafields.custom.esim_profiles | parse_json %}
+                  {% for profile in esim_profiles %}
+                    <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: {% if forloop.last %}0{% else %}15px{% endif %}; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+                      <h3 style="color: #1F2937; margin: 0 0 15px 0; font-size: 18px; border-bottom: 2px solid #E5E7EB; padding-bottom: 10px;">
+                        eSIM #{{ forloop.index }}
+                        {% for line_item in order.line_items %}
+                          {% if forloop.index == forloop.parentloop.index %}
+                            - {{ line_item.product.title }}
+                          {% endif %}
+                        {% endfor %}
+                      </h3>
+                      
+                      <!-- QR Code -->
+                      {% if profile.qr_code_url %}
+                        <div style="text-align: center; margin: 20px 0;">
+                          <p style="color: #374151; font-weight: 600; margin: 0 0 10px 0; font-size: 15px;">Scan this QR Code:</p>
+                          <img src="{{ profile.qr_code_url }}" alt="eSIM QR Code" style="max-width: 200px; height: auto; border: 3px solid #8B5CF6; border-radius: 8px; padding: 10px; background: white;">
+                        </div>
+                      {% endif %}
+                      
+                      <!-- Activation Code -->
+                      <div style="margin-top: 15px;">
+                        <p style="color: #374151; font-weight: 600; margin: 0 0 8px 0; font-size: 14px;">Or use this Activation Code:</p>
+                        <div style="background: #F9FAFB; padding: 12px; border-radius: 6px; border: 1px solid #D1D5DB; word-break: break-all;">
+                          <code style="color: #1F2937; font-size: 11px; font-family: 'Courier New', monospace;">{{ profile.activation_code }}</code>
+                        </div>
+                      </div>
+                    </div>
+                  {% endfor %}
+                  
+                {% else %}
+                  <!-- Single eSIM -->
+                  <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+                    {% assign first_line_item = order.line_items.first %}
+                    
+                    <!-- Product Title -->
+                    <h3 style="color: #1F2937; margin: 0 0 15px 0; font-size: 18px;">{{ first_line_item.product.title }}</h3>
+                    
+                    <!-- QR Code -->
+                    {% if order.metafields.custom.esim_qr_code_url %}
+                      <div style="text-align: center; margin: 20px 0;">
+                        <p style="color: #374151; font-weight: 600; margin: 0 0 10px 0; font-size: 15px;">Scan this QR Code:</p>
+                        <img src="{{ order.metafields.custom.esim_qr_code_url }}" alt="eSIM QR Code" style="max-width: 200px; height: auto; border: 3px solid #8B5CF6; border-radius: 8px; padding: 10px; background: white;">
+                      </div>
+                    {% endif %}
+                    
+                    <!-- Activation Code -->
+                    {% if order.metafields.custom.esim_activation_code %}
+                      <div style="margin-top: 15px;">
+                        <p style="color: #374151; font-weight: 600; margin: 0 0 8px 0; font-size: 14px;">Or use this Activation Code:</p>
+                        <div style="background: #F9FAFB; padding: 12px; border-radius: 6px; border: 1px solid #D1D5DB; word-break: break-all;">
+                          <code style="color: #1F2937; font-size: 11px; font-family: 'Courier New', monospace;">{{ order.metafields.custom.esim_activation_code }}</code>
+                        </div>
+                      </div>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          
+          <!-- Installation Instructions -->
+          <tr>
+            <td style="padding: 0 30px 30px 30px;">
+              <div style="background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%); padding: 30px; border-radius: 12px;">
+                <h3 style="color: #92400E; margin: 0 0 20px 0; font-size: 20px;">📱 How to Install Your eSIM</h3>
+                
+                <!-- Method 1: QR Code (Recommended) -->
+                <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #10B981;">
+                  <h4 style="color: #059669; margin: 0 0 15px 0; font-size: 18px;">✅ Recommended: Scan QR Code</h4>
+                  <p style="color: #374151; margin: 0 0 15px 0; font-size: 14px;"><strong>This is the fastest and easiest way!</strong></p>
+                  
+                  <div style="margin-bottom: 15px;">
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For iPhone:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Open your <strong>Camera app</strong></li>
+                      <li>Point it at the QR code above</li>
+                      <li>Tap the <strong>"Cellular Plan Detected"</strong> notification</li>
+                      <li>Follow the on-screen prompts to complete installation</li>
+                    </ol>
+                  </div>
+                  
+                  <div style="margin-bottom: 15px;">
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For Samsung Galaxy:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Open your <strong>Camera app</strong></li>
+                      <li>Point it at the QR code above</li>
+                      <li>Tap the notification to install the eSIM</li>
+                      <li>Follow the prompts to complete setup</li>
+                    </ol>
+                  </div>
+                  
+                  <div>
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For Google Pixel:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Go to <strong>Settings → Network & Internet</strong></li>
+                      <li>Tap the <strong>+</strong> button next to "SIMs"</li>
+                      <li>Select <strong>"Download a SIM instead?"</strong></li>
+                      <li>Tap <strong>"Next"</strong> and scan the QR code above</li>
+                    </ol>
+                  </div>
+                </div>
+                
+                <!-- Method 2: Manual Entry -->
+                <div style="background: white; padding: 20px; border-radius: 8px; border-left: 4px solid #6B7280;">
+                  <h4 style="color: #374151; margin: 0 0 15px 0; font-size: 18px;">🔧 Can't Scan? Enter Manually</h4>
+                  <p style="color: #6B7280; margin: 0 0 15px 0; font-size: 13px; font-style: italic;">Use this method if QR scanning doesn't work on your device</p>
+                  
+                  <div style="margin-bottom: 15px;">
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For iPhone:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Go to <strong>Settings → Cellular/Mobile Data</strong></li>
+                      <li>Tap <strong>"Add eSIM"</strong></li>
+                      <li>Select <strong>"Enter Details Manually"</strong></li>
+                      <li>Copy and paste the <strong>Activation Code</strong> above (the long code starting with "LPA:")</li>
+                      <li>Tap <strong>"Next"</strong> to install</li>
+                    </ol>
+                  </div>
+                  
+                  <div style="margin-bottom: 15px;">
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For Samsung Galaxy:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Go to <strong>Settings → Connections → SIM Manager</strong></li>
+                      <li>Tap <strong>"Add mobile plan"</strong> or <strong>"Add eSIM"</strong></li>
+                      <li>Select <strong>"Enter activation code"</strong></li>
+                      <li>Copy and paste the <strong>Activation Code</strong> above (the long code starting with "LPA:")</li>
+                      <li>Tap <strong>"Confirm"</strong> to install</li>
+                    </ol>
+                  </div>
+                  
+                  <div>
+                    <p style="color: #1F2937; font-weight: 600; margin: 0 0 8px 0; font-size: 15px;">📱 For Google Pixel:</p>
+                    <ol style="color: #4B5563; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                      <li>Go to <strong>Settings → Network & Internet</strong></li>
+                      <li>Tap the <strong>+</strong> button next to "SIMs"</li>
+                      <li>Select <strong>"Download a SIM instead?"</strong></li>
+                      <li>Tap <strong>"Need help?"</strong> → <strong>"Enter it manually"</strong></li>
+                      <li>Copy and paste the <strong>Activation Code</strong> above (the long code starting with "LPA:")</li>
+                      <li>Tap <strong>"Continue"</strong> to install</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+          
+          <!-- Important Notes -->
+          <tr>
+            <td style="padding: 0 30px 30px 30px;">
+              <div style="background: #FEF2F2; padding: 20px; border-radius: 8px; border-left: 4px solid #EF4444;">
+                <h3 style="color: #991B1B; margin: 0 0 15px 0; font-size: 18px;">⚠️ Important Notes</h3>
+                <ul style="color: #7F1D1D; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+                  <li><strong>Install before traveling:</strong> We recommend installing your eSIM before you depart</li>
+                  <li><strong>One-time use:</strong> Each QR code and activation code can only be used once</li>
+                  <li><strong>Keep your codes:</strong> Save this email for reference</li>
+                  <li><strong>Internet required:</strong> You need an internet connection to install the eSIM</li>
+                  <li><strong>Enable data roaming:</strong> After installation, make sure data roaming is turned on for your eSIM</li>
+                </ul>
+              </div>
+            </td>
+          </tr>
+          
+          <!-- View Order Button -->
+          <tr>
+            <td style="padding: 0 30px 30px 30px; text-align: center;">
+              <a href="{{ order.order_status_url }}" style="display: inline-block; background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%); color: #ffffff; text-decoration: none; padding: 16px 32px; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 6px rgba(139, 92, 246, 0.3);">
+                View Order Details
+              </a>
+            </td>
+          </tr>
+          
+          <!-- Order Summary -->
+          <tr>
+            <td style="padding: 0 30px 30px 30px;">
+              <div style="border-top: 2px solid #E5E7EB; padding-top: 20px;">
+                <h3 style="color: #1F2937; margin: 0 0 15px 0; font-size: 18px;">Order Summary</h3>
+                <table width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="color: #6B7280; font-size: 14px; padding: 8px 0;">Order Number:</td>
+                    <td style="color: #1F2937; font-size: 14px; font-weight: 600; padding: 8px 0; text-align: right;">{{ order.name }}</td>
+                  </tr>
+                  <tr>
+                    <td style="color: #6B7280; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #E5E7EB;">Order Date:</td>
+                    <td style="color: #1F2937; font-size: 14px; padding: 8px 0; text-align: right; border-bottom: 1px solid #E5E7EB;">{{ order.created_at | date: "%B %d, %Y" }}</td>
+                  </tr>
+                </table>
+                
+                <!-- Line Items -->
+                <div style="margin-top: 20px;">
+                  <h4 style="color: #1F2937; margin: 0 0 10px 0; font-size: 16px;">Items:</h4>
+                  {% for line_item in order.line_items %}
+                    <div style="padding: 10px 0; border-bottom: 1px solid #F3F4F6;">
+                      <p style="color: #1F2937; margin: 0 0 5px 0; font-size: 14px; font-weight: 600;">{{ line_item.title }}</p>
+                      <p style="color: #6B7280; margin: 0; font-size: 13px;">Quantity: {{ line_item.quantity }} × {{ line_item.final_price | money }}</p>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </td>
+          </tr>
+          
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #F9FAFB; padding: 30px; text-align: center; border-top: 1px solid #E5E7EB;">
+              <p style="color: #6B7280; margin: 0 0 10px 0; font-size: 14px;">Need help? Contact us at <a href="mailto:{{ shop.email }}" style="color: #8B5CF6; text-decoration: none;">{{ shop.email }}</a></p>
+              <p style="color: #9CA3AF; margin: 0; font-size: 12px;">© {{ "now" | date: "%Y" }} {{ shop.name }}. All rights reserved.</p>
+            </td>
+          </tr>
+          
+        </table>
+      </td>
+    </tr>
+  </table>
+  
+</body>
+</html>
