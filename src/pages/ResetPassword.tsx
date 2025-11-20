@@ -13,7 +13,11 @@ import { Header } from '@/components/Header';
 const passwordSchema = z.object({
   password: z.string()
     .min(8, "Password must be at least 8 characters")
-    .max(128, "Password too long"),
+    .max(128, "Password too long")
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+      "Password must contain uppercase, lowercase, and number"
+    ),
   confirmPassword: z.string()
 }).refine(data => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -116,7 +120,7 @@ const ResetPassword = () => {
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Must be at least 8 characters
+                  Must be at least 8 characters with uppercase, lowercase, and number
                 </p>
               </div>
 
