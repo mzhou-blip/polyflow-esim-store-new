@@ -23,23 +23,18 @@ export const Header = () => {
 
   useEffect(() => {
     if (user) {
-      supabase
-        .rpc('has_role', { _user_id: user.id, _role: 'admin' })
-        .then(({ data }) => setIsAdmin(data || false));
+      supabase.rpc("has_role", { _user_id: user.id, _role: "admin" }).then(({ data }) => setIsAdmin(data || false));
     }
   }, [user]);
 
   return (
     <header className="sticky top-0 z-50 bg-background border-b border-border">
       <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-        <div 
-          className="flex items-center gap-3 cursor-pointer" 
-          onClick={() => navigate('/')}
-        >
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate("/")}>
           <img src={roamLogo} alt="Roam" className="h-8 w-auto" />
           <span className="text-xl font-semibold text-foreground">Roam</span>
         </div>
-        
+
         <div className="flex items-center gap-4">
           {user ? (
             <DropdownMenu>
@@ -60,32 +55,24 @@ export const Header = () => {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate('/profile')}>
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/orders')}>
-                  Orders
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate('/my-esims')}>
-                  My eSIMs
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/profile")}>Profile</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/orders")}>Orders</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/my-esims")}>My eSIMs</DropdownMenuItem>
                 {isAdmin && (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => navigate('/admin/sync')}>
+                    <DropdownMenuItem onClick={() => navigate("/admin/metafield-setup")}>
                       <Settings className="h-4 w-4 mr-2" />
                       Admin: Product Sync
                     </DropdownMenuItem>
                   </>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => signOut()}>
-                  Sign Out
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => signOut()}>Sign Out</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button onClick={() => navigate('/auth')} variant="outline">
+            <Button onClick={() => navigate("/auth")} variant="outline">
               Sign In
             </Button>
           )}
