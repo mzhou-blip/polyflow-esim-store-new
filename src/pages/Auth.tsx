@@ -17,7 +17,11 @@ const signUpSchema = z.object({
   email: z.string().trim().email("Invalid email address").max(255, "Email too long"),
   password: z.string()
     .min(8, "Password must be at least 8 characters")
-    .max(128, "Password too long"),
+    .max(128, "Password too long")
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+      "Password must contain uppercase, lowercase, and number"
+    ),
   confirmPassword: z.string()
 }).refine(data => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -324,7 +328,7 @@ const Auth = () => {
                   </div>
                   <PasswordStrengthIndicator password={signUpData.password} />
                   <p className="text-xs text-muted-foreground">
-                    Must be at least 8 characters
+                    Must be at least 8 characters with uppercase, lowercase, and number
                   </p>
                 </div>
                 <div className="space-y-2">
