@@ -11,6 +11,8 @@ import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import RegionProducts from "./pages/RegionProducts";
 import Auth from "./pages/Auth";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import OrderDetail from "./pages/OrderDetail";
@@ -101,6 +103,8 @@ const App = () => {
               <Route path="/region/:regionKey" element={<RegionProducts />} />
               <Route path="/product/:handle" element={<ProductDetail />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
               <Route path="/order/:id" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,17 +7,21 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { Loader2, Mail, Lock, User as UserIcon } from 'lucide-react';
+import { Loader2, Mail, Lock, User as UserIcon, Eye, EyeOff } from 'lucide-react';
 import { z } from 'zod';
 import { Header } from '@/components/Header';
+import { PasswordStrengthIndicator } from '@/components/PasswordStrengthIndicator';
 
 const signUpSchema = z.object({
   fullName: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name too long"),
   email: z.string().trim().email("Invalid email address").max(255, "Email too long"),
-  password: z.string().min(8, "Password must be at least 8 characters").regex(
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-    "Password must contain uppercase, lowercase, and number"
-  ),
+  password: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password too long")
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])/,
+      "Password must contain uppercase, lowercase, number, and special character (@$!%*?&#)"
+    ),
   confirmPassword: z.string()
 }).refine(data => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -30,10 +34,18 @@ const signInSchema = z.object({
 });
 
 const Auth = () => {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resendVerificationEmail } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
+  const [showResendEmail, setShowResendEmail] = useState(false);
+  const [resendEmail, setResendEmail] = useState('');
+  const [showSignInPassword, setShowSignInPassword] = useState(false);
+  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockoutEndTime, setLockoutEndTime] = useState<number | null>(null);
   
   const [signInData, setSignInData] = useState({ email: '', password: '' });
   const [signUpData, setSignUpData] = useState({ 
@@ -45,8 +57,34 @@ const Auth = () => {
 
   const from = (location.state as any)?.from?.pathname || '/';
 
+  useEffect(() => {
+    if (isLocked && lockoutEndTime) {
+      const interval = setInterval(() => {
+        const now = Date.now();
+        if (now >= lockoutEndTime) {
+          setIsLocked(false);
+          setFailedAttempts(0);
+          setLockoutEndTime(null);
+          toast.info('Account unlocked', {
+            description: 'You can try signing in again'
+          });
+        }
+      }, 1000);
+
+      return () => clearInterval(interval);
+    }
+  }, [isLocked, lockoutEndTime]);
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (isLocked && lockoutEndTime) {
+      const remainingSeconds = Math.ceil((lockoutEndTime - Date.now()) / 1000);
+      toast.error('Account temporarily locked', {
+        description: `Too many failed attempts. Try again in ${remainingSeconds} seconds.`
+      });
+      return;
+    }
     
     try {
       signInSchema.parse(signInData);
@@ -62,13 +100,28 @@ const Auth = () => {
     setLoading(false);
 
     if (error) {
+      const newFailedAttempts = failedAttempts + 1;
+      setFailedAttempts(newFailedAttempts);
+      
+      if (newFailedAttempts >= 5) {
+        const lockDuration = 5 * 60 * 1000;
+        setIsLocked(true);
+        setLockoutEndTime(Date.now() + lockDuration);
+        toast.error('Account locked', {
+          description: 'Too many failed login attempts. Account locked for 5 minutes.'
+        });
+        return;
+      }
+      
       if (error.message.includes('Invalid login credentials')) {
         toast.error('Invalid credentials', {
-          description: 'Please check your email and password'
+          description: `The email or password you entered is incorrect. ${5 - newFailedAttempts} attempts remaining.`
         });
       } else if (error.message.includes('Email not confirmed')) {
-        toast.error('Email not confirmed', {
-          description: 'Please check your email for confirmation link'
+        setShowResendEmail(true);
+        setResendEmail(signInData.email);
+        toast.error('Email not verified', {
+          description: 'Please check your inbox for the verification link, or click below to resend.'
         });
       } else {
         toast.error('Sign in failed', {
@@ -76,6 +129,10 @@ const Auth = () => {
         });
       }
     } else {
+      setFailedAttempts(0);
+      setIsLocked(false);
+      setLockoutEndTime(null);
+      
       toast.success('Welcome back!');
       navigate(from, { replace: true });
     }
@@ -99,8 +156,8 @@ const Auth = () => {
 
     if (error) {
       if (error.message.includes('already registered')) {
-        toast.error('Account exists', {
-          description: 'This email is already registered. Please sign in.'
+        toast.error('Account already exists', {
+          description: 'An account with this email already exists. Please sign in or use a different email.'
         });
       } else {
         toast.error('Sign up failed', {
@@ -108,12 +165,33 @@ const Auth = () => {
         });
       }
     } else {
-      toast.success('Account created!', {
-        description: 'You can now sign in with your credentials'
+      toast.success('Check your email!', {
+        description: 'We sent you a confirmation link. Please verify your email before signing in.'
       });
-      // Switch to sign in tab
       const signInTab = document.querySelector('[value="signin"]') as HTMLElement;
       signInTab?.click();
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!resendEmail) {
+      toast.error('Please enter your email address');
+      return;
+    }
+
+    setLoading(true);
+    const { error } = await resendVerificationEmail(resendEmail);
+    setLoading(false);
+
+    if (error) {
+      toast.error('Failed to resend email', {
+        description: error.message
+      });
+    } else {
+      toast.success('Verification email sent!', {
+        description: 'Please check your inbox'
+      });
+      setShowResendEmail(false);
     }
   };
 
@@ -153,18 +231,33 @@ const Auth = () => {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="signin-password">Password</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="signin-password">Password</Label>
+                    <Link 
+                      to="/forgot-password" 
+                      className="text-xs text-primary hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <div className="relative">
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="signin-password"
-                      type="password"
+                      type={showSignInPassword ? "text" : "password"}
                       placeholder="••••••••"
-                      className="pl-9"
                       value={signInData.password}
-                      onChange={(e) => setSignInData({ ...signInData, password: e.target.value })}
+                      onChange={(e) => setSignInData({...signInData, password: e.target.value})}
+                      className="pl-9 pr-9"
                       required
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignInPassword(!showSignInPassword)}
+                      className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                    >
+                      {showSignInPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
@@ -218,16 +311,24 @@ const Auth = () => {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="signup-password"
-                      type="password"
+                      type={showSignUpPassword ? "text" : "password"}
                       placeholder="••••••••"
-                      className="pl-9"
                       value={signUpData.password}
-                      onChange={(e) => setSignUpData({ ...signUpData, password: e.target.value })}
+                      onChange={(e) => setSignUpData({...signUpData, password: e.target.value})}
+                      className="pl-9 pr-9"
                       required
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignUpPassword(!showSignUpPassword)}
+                      className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                    >
+                      {showSignUpPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  <PasswordStrengthIndicator password={signUpData.password} />
                   <p className="text-xs text-muted-foreground">
-                    Must be 8+ characters with uppercase, lowercase, and number
+                    Must be 8-128 characters with uppercase, lowercase, number, and special character
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -236,13 +337,20 @@ const Auth = () => {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="signup-confirm"
-                      type="password"
+                      type={showConfirmPassword ? "text" : "password"}
                       placeholder="••••••••"
-                      className="pl-9"
                       value={signUpData.confirmPassword}
-                      onChange={(e) => setSignUpData({ ...signUpData, confirmPassword: e.target.value })}
+                      onChange={(e) => setSignUpData({...signUpData, confirmPassword: e.target.value})}
+                      className="pl-9 pr-9"
                       required
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
@@ -258,6 +366,52 @@ const Auth = () => {
               </form>
             </TabsContent>
           </Tabs>
+          
+          {showResendEmail && (
+            <Card className="mt-4 border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/20">
+              <CardContent className="pt-6">
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3">
+                    <Mail className="h-5 w-5 text-orange-600 dark:text-orange-400 mt-0.5" />
+                    <div className="flex-1">
+                      <h4 className="font-semibold text-orange-900 dark:text-orange-100">Email Not Verified</h4>
+                      <p className="text-sm text-orange-700 dark:text-orange-300 mt-1">
+                        We need to verify your email address before you can sign in.
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="resend-email">Email Address</Label>
+                    <Input
+                      id="resend-email"
+                      type="email"
+                      placeholder="your@email.com"
+                      value={resendEmail}
+                      onChange={(e) => setResendEmail(e.target.value)}
+                    />
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <Button 
+                      onClick={handleResendVerification}
+                      disabled={loading}
+                      className="flex-1"
+                    >
+                      {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Resend Verification Email
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      onClick={() => setShowResendEmail(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </CardContent>
       </Card>
     </div>
