@@ -39,6 +39,8 @@ jobs:
         docker build \
           --build-arg VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }} \
           --build-arg VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }} \
+          --build-arg VITE_SHOPIFY_STORE_PERMANENT_DOMAIN=${{ secrets.VITE_SHOPIFY_STORE_PERMANENT_DOMAIN }} \
+          --build-arg VITE_SHOPIFY_STOREFRONT_TOKEN=${{ secrets.VITE_SHOPIFY_STOREFRONT_TOKEN }} \
           -t ${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE_NAME}:${GITHUB_REF_NAME} .
 
     - name: Push Docker image to Artifact Registry

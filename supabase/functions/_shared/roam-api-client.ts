@@ -1,6 +1,6 @@
 // Centralized Roam API client with error handling, timeout, and retry logic
 
-export const ROAM_API_BASE_URL = 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
+export const ROAM_API_BASE_URL = Deno.env.get('ROAM_PARTNER_API_BASE_URL') || 'https://ujdklmbaipwtqobrvban.supabase.co/functions/v1/api-gateway'
 
 interface RoamRequestOptions {
   endpoint: string
@@ -91,7 +91,7 @@ export async function roamApiRequest<T = any>(options: RoamRequestOptions): Prom
 
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error))
-      
+
       // Don't retry on abort (timeout) or validation errors
       if (error instanceof Error && error.name === 'AbortError') {
         console.error(`❌ Request timeout after ${timeout}ms`)

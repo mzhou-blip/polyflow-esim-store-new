@@ -1,0 +1,65 @@
+events {
+    worker_connections 1024;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+
+    server {
+        listen 8080;
+        server_name localhost;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        # Handle client-side routing
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        # API Gateway Proxy - Forward /api/* to Supabase Edge Functions
+        location /api/ {
+            # Rewrite /api/v1/... to /functions/v1/api-gateway/v1/...
+            rewrite ^/api/(.*)$ /functions/v1/api-gateway/$1 break;
+            
+            # Proxy to Supabase (dynamically configured)
+            proxy_pass ${VITE_SUPABASE_URL};
+            
+            # Preserve all request headers
+            proxy_set_header Host ${SUPABASE_HOST};
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            
+            # Preserve authentication headers
+            proxy_pass_request_headers on;
+            
+            # Pass through rate limit headers from Supabase
+            proxy_pass_header X-RateLimit-Limit;
+            proxy_pass_header X-RateLimit-Remaining;
+            proxy_pass_header X-RateLimit-Reset;
+            
+            # Handle CORS
+            add_header 'Access-Control-Allow-Origin' '*' always;
+            add_header 'Access-Control-Allow-Methods' 'GET, POST, PUT, DELETE, OPTIONS' always;
+            add_header 'Access-Control-Allow-Headers' 'Content-Type, X-API-Key, Authorization' always;
+            add_header 'Access-Control-Expose-Headers' 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset' always;
+            
+            # Handle OPTIONS preflight
+            if ($request_method = 'OPTIONS') {
+                return 204;
+            }
+            
+            # Proxy timeouts
+            proxy_connect_timeout 60s;
+            proxy_send_timeout 60s;
+            proxy_read_timeout 60s;
+        }
+
+        # Cache static assets
+        location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
+            expires 1y;
+            add_header Cache-Control "public, immutable";
+        }
+    }
+}
