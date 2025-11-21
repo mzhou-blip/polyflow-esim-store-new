@@ -17,7 +17,7 @@ const generateResetPasswordEmail = (email: string, resetUrl: string) => `
     <h1 style="color: #333; font-size: 24px; font-weight: bold; margin: 0 0 24px 0;">Reset Your Password</h1>
     
     <p style="color: #333; font-size: 14px; line-height: 1.5; margin: 0 0 16px 0;">
-      We received a request to reset your password for your RoameSIM account (${email}).
+      We received a request to reset your password for your Roam eSIM account (${email}).
     </p>
     
     <p style="color: #333; font-size: 14px; line-height: 1.5; margin: 0 0 24px 0;">
@@ -45,7 +45,7 @@ const generateResetPasswordEmail = (email: string, resetUrl: string) => `
     
     <div style="margin-top: 48px; padding-top: 24px; border-top: 1px solid #eee;">
       <p style="color: #898989; font-size: 12px; margin: 0;">
-        <a href="https://roamesim.com" style="color: #898989; text-decoration: none;">RoameSIM</a> — Stay connected worldwide
+        <a href="https://esim.weroam.xyz" style="color: #898989; text-decoration: none;">Roam eSIM</a> — Stay connected worldwide
       </p>
     </div>
   </div>
@@ -88,9 +88,9 @@ serve(async (req) => {
 
     // Send the email
     const { data: emailData, error } = await resend.emails.send({
-      from: "RoameSIM <noreply@enterprise.weroam.xyz>",
+      from: "Roam eSIM <noreply@enterprise.weroam.xyz>",
       to: [user.email],
-      subject: "Reset Your RoameSIM Password",
+      subject: "Reset Your Roam eSIM Password",
       html,
     });
 
