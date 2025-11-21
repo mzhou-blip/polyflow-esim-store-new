@@ -88,7 +88,7 @@ serve(async (req) => {
 
     // Send the email
     const { data: emailData, error } = await resend.emails.send({
-      from: "RoameSIM <noreply@roamesim.com>",
+      from: "RoameSIM <noreply@enterprise.weroam.xyz>",
       to: [user.email],
       subject: "Reset Your RoameSIM Password",
       html,
