@@ -62,3 +62,12 @@ verify_jwt = true
 
 [functions.shopify-set-no-shipping]
 verify_jwt = false
+
+[functions.send-welcome-email]
+verify_jwt = false
+
+[functions.send-reset-password-email]
+verify_jwt = false
+
+[functions.send-magic-link-email]
+verify_jwt = false
