@@ -11,9 +11,12 @@ import Index from "./pages/Index";
 import ProductDetail from "./pages/ProductDetail";
 import RegionProducts from "./pages/RegionProducts";
 import Auth from "./pages/Auth";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Profile from "./pages/Profile";
 import Orders from "./pages/Orders";
 import OrderDetail from "./pages/OrderDetail";
+import OrderLookup from "./pages/OrderLookup";
 import MyESims from "./pages/MyESims";
 import PublicESimProfile from "./pages/PublicESimProfile";
 
@@ -51,6 +54,26 @@ const App = () => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         checkPendingCheckout();
+        
+        // Also verify cart is still valid
+        const { cartId, userId } = useCartStore.getState();
+        if (cartId && userId) {
+          // Silently check if cart should still exist
+          import('@/integrations/supabase/client').then(({ supabase }) => {
+            supabase
+              .from('shopify_carts')
+              .select('shopify_cart_id')
+              .eq('user_id', userId)
+              .eq('shopify_cart_id', cartId)
+              .maybeSingle()
+              .then(({ data }) => {
+                if (!data) {
+                  console.log('🗑️ Cart no longer in DB - clearing on visibility change');
+                  useCartStore.getState().clearCart();
+                }
+              });
+          });
+        }
       }
     };
     
@@ -80,9 +103,12 @@ const App = () => {
               <Route path="/region/:regionKey" element={<RegionProducts />} />
               <Route path="/product/:handle" element={<ProductDetail />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
               <Route path="/order/:id" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
+              <Route path="/order-lookup/:shopifyOrderNumber" element={<OrderLookup />} />
               <Route path="/my-esims" element={<ProtectedRoute><MyESims /></ProtectedRoute>} />
               <Route path="/esim-profile/:token" element={<PublicESimProfile />} />
               

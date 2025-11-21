@@ -2,8 +2,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Eye, Share2, RefreshCw, Loader2 } from "lucide-react";
-import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, getRegionFlagUrl, isActiveStatus } from "@/lib/esimDataMapper";
+import { Eye, Share2, RefreshCw, Loader2, Globe } from "lucide-react";
+import { ParsedESimProfile, getStatusBadgeVariant, getStatusDisplayText, formatDataDisplay, formatDurationDisplay, isActiveStatus } from "@/lib/esimDataMapper";
 import { format } from "date-fns";
 
 interface ESimProfileCardProps {
@@ -12,9 +12,10 @@ interface ESimProfileCardProps {
   onShare: () => void;
   onRefresh: () => void;
   isRefreshing?: boolean;
+  productImage?: string | null;
 }
 
-export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRefreshing = false }: ESimProfileCardProps) => {
+export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRefreshing = false, productImage }: ESimProfileCardProps) => {
   // Calculate total data in bytes
   const totalDataBytes = esim.dataUnit === 'GB' 
     ? esim.dataAmount * 1024 * 1024 * 1024 
@@ -30,11 +31,18 @@ export const ESimProfileCard = ({ esim, onViewDetails, onShare, onRefresh, isRef
         {/* Header: Region + Status */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <img 
-              src={getRegionFlagUrl(esim.regionCode || esim.region)} 
-              alt={esim.region}
-              className="w-8 h-6 rounded object-cover flex-shrink-0"
-            />
+            {productImage ? (
+              <img 
+                src={productImage}
+                alt={esim.productTitle}
+                className="w-8 h-6 rounded object-cover flex-shrink-0"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <Globe className="w-8 h-6 text-muted-foreground flex-shrink-0" />
+            )}
             <div className="flex-1 min-w-0">
           <h3 className="font-semibold text-sm truncate">{esim.productTitle}</h3>
           <p className="text-xs text-muted-foreground truncate">{esim.region}</p>

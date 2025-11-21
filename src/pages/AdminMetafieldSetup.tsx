@@ -11,6 +11,7 @@ import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, Shopify
 import { generateProductImageUrl, getBestNetworkType } from '@/lib/productDataUtils';
 import { supabase } from '@/integrations/supabase/client';
 import { getCollectionImageUrl, getFlagImageUrl, REGIONAL_IMAGES } from '@/lib/regionalImages';
+import { Header } from '@/components/Header';
 
 interface JsonProduct {
   code: string;
@@ -2042,7 +2043,9 @@ export default function AdminMetafieldSetup() {
   };
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-4xl">
+    <>
+      <Header />
+      <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-bold mb-6">Shopify Metafield Setup</h1>
       
       <Card className="p-6 mb-6">
@@ -3134,5 +3137,6 @@ export default function AdminMetafieldSetup() {
         ))}
       </div>
     </div>
+    </>
   );
 }

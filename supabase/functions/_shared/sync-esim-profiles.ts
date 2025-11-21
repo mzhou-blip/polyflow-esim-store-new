@@ -49,10 +49,10 @@ export async function syncEsimProfilesFromRoam(
 
     const order = roamData.data.order
 
-    // Get order details from our database
+    // Get order details from our database (including items for image URL)
     const { data: dbOrder } = await supabase
       .from('orders')
-      .select('created_at')
+      .select('created_at, items')
       .eq('id', orderId)
       .single()
 
@@ -87,6 +87,12 @@ export async function syncEsimProfilesFromRoam(
           const productCode = item.productCode || ''
           const parsedProduct = parseProductCode(productCode)
 
+          // Find matching line item from order to get product image
+          const orderItems = (dbOrder?.items as any[]) || []
+          const matchingLineItem = orderItems.find((lineItem: any) => 
+            lineItem.variant_sku === productCode || lineItem.product_title.includes(productCode)
+          )
+
           // Prepare eSIM profile data - use Roam status directly
           const esimProfileData = {
             user_id: userId,
@@ -113,6 +119,7 @@ export async function syncEsimProfilesFromRoam(
             activated_at: profile.activatedAt || null,
             expires_at: profile.expiresAt || null,
             last_synced_at: new Date().toISOString(),
+            product_image_url: matchingLineItem?.image_url || null,
           }
 
           // UPSERT - idempotent, prevents duplicates

@@ -10,6 +10,7 @@ interface AuthContextType {
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: any }>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
+  resendVerificationEmail: (email: string) => Promise<{ error: any }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,29 +30,43 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         // Sync cart when user logs in
         if (event === 'SIGNED_IN' && session?.user) {
-          console.log('👤 User signed in, syncing cart...');
+          if (import.meta.env.DEV) console.log('👤 User signed in, checking cart state...');
           
           // Defer backend calls to avoid deadlock
           setTimeout(async () => {
             try {
-              const { data: profile } = await supabase
-                .from('profiles')
-                .select('email')
-                .eq('id', session.user!.id)
-                .single();
+              // First, let setUserId run to check DB cart
+              await setUserId(session.user!.id);
               
-              if (profile?.email) {
-                await syncCartWithUser(session.user!.id, profile.email);
+              // Then, only sync if we have a local cart and DB didn't have one
+              const { cartId, items } = useCartStore.getState();
+              
+              // Only sync if:
+              // 1. We have a cartId locally (anonymous cart)
+              // 2. We have items in cart (not already cleared)
+              if (cartId && items.length > 0) {
+                const { data: profile } = await supabase
+                  .from('profiles')
+                  .select('email')
+                  .eq('id', session.user!.id)
+                  .single();
+                
+                if (profile?.email) {
+                  if (import.meta.env.DEV) console.log('🔄 Syncing anonymous cart with user');
+                  await syncCartWithUser(session.user!.id, profile.email);
+                }
+              } else {
+                if (import.meta.env.DEV) console.log('ℹ️ No cart to sync (already cleared or loaded from DB)');
               }
             } catch (e) {
-              console.error('Error loading profile for cart sync:', e);
+              console.error('Error in cart sync flow:', e);
             }
           }, 0);
         }
         
         // Clear user cart reference when signing out
         if (event === 'SIGNED_OUT') {
-          console.log('👋 User signed out');
+          if (import.meta.env.DEV) console.log('👋 User signed out');
           setTimeout(() => {
             setUserId(null);
           }, 0);
@@ -67,7 +82,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         
         // Load cart for existing session
         if (session?.user) {
-          console.log('👤 Existing session found, setting user...');
+          if (import.meta.env.DEV) console.log('👤 Existing session found, setting user...');
           
           // Defer to avoid blocking
           setTimeout(() => {
@@ -117,8 +132,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setSession(null);
   };
 
+  const resendVerificationEmail = async (email: string) => {
+    const redirectUrl = `${window.location.origin}/`;
+    
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: {
+        emailRedirectTo: redirectUrl
+      }
+    });
+    
+    return { error };
+  };
+
   return (
-    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut, resendVerificationEmail }}>
       {children}
     </AuthContext.Provider>
   );

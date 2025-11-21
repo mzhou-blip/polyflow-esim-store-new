@@ -57,7 +57,7 @@ serve(async (req) => {
         quantity: item.quantity,
         price: parseFloat(item.price),
         currency: shopifyOrder.currency,
-        image_url: null
+        image_url: item.image?.src || null
       }))
     }
 

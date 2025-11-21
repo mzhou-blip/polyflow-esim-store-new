@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
-import { ESimProfileCard } from "@/components/ESimProfileCard";
-import { ESimProfileDialog } from "@/components/ESimProfileDialog";
+import { ESimCardWithProductImage } from "@/components/ESimCardWithProductImage";
+import { ESimDialogWithProductImage } from "@/components/ESimDialogWithProductImage";
 import { ShareDialog } from "@/components/ShareDialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ const MyESims = () => {
         .from('esim_profiles')
         .select(`
           *,
-          orders!inner(shopify_order_number)
+          orders!inner(shopify_order_number, items)
         `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -343,7 +343,7 @@ const MyESims = () => {
                 : "space-y-3"
             }>
               {filteredEsims.map(esim => (
-                <ESimProfileCard
+                <ESimCardWithProductImage
                   key={esim.id}
                   esim={esim}
                   onViewDetails={() => handleViewDetails(esim)}
@@ -358,23 +358,18 @@ const MyESims = () => {
       </div>
 
       {/* Dialogs */}
-      <ESimProfileDialog
-        esim={selectedEsim}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onShare={() => {
-          if (selectedEsim) {
+      {selectedEsim && (
+        <ESimDialogWithProductImage
+          esim={selectedEsim}
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          onShare={() => {
             handleShare(selectedEsim);
             setDialogOpen(false);
-          }
-        }}
-        onRefresh={() => {
-          if (selectedEsim) {
-            handleRefresh(selectedEsim.id);
-          }
-        }}
-        isRefreshing={selectedEsim ? refreshing === selectedEsim.id : false}
-      />
+          }}
+          onRefresh={() => handleRefresh(selectedEsim.id)}
+        />
+      )}
 
       <ShareDialog
         esimProfileId={shareEsimId}

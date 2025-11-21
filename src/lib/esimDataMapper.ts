@@ -46,6 +46,11 @@ export interface ParsedESimProfile {
   expiresAt?: string;
   lastSyncedAt?: string;
   shopifyOrderNumber?: string;
+  orderItems?: {
+    product_id?: string;
+    variant_sku?: string;
+    [key: string]: any;
+  };
 }
 
 export interface ProductESimGroup {
@@ -183,8 +188,18 @@ export function isEndedStatus(roamStatus: string): boolean {
  * @returns ParsedESimProfile for UI consumption
  */
 export function mapDatabaseToUI(record: any): ParsedESimProfile {
-  // Extract shopify_order_number from joined orders table if available
+  // Extract shopify_order_number and items from joined orders table if available
   const shopifyOrderNumber = record.orders?.shopify_order_number || undefined;
+  const orderItems = record.orders?.items || undefined;
+  
+  // If orderItems is an array, find the item matching this eSIM's product_code
+  let matchedOrderItem = undefined;
+  if (Array.isArray(orderItems)) {
+    matchedOrderItem = orderItems.find((item: any) => 
+      item.variant_sku === record.product_code || 
+      item.product_code === record.product_code
+    );
+  }
   
   return {
     id: record.id,
@@ -213,6 +228,7 @@ export function mapDatabaseToUI(record: any): ParsedESimProfile {
     expiresAt: record.expires_at || undefined,
     lastSyncedAt: record.last_synced_at || undefined,
     shopifyOrderNumber,
+    orderItems: matchedOrderItem,
   };
 }
 
