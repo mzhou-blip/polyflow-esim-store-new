@@ -14,16 +14,16 @@ const generateMagicLinkEmail = (email: string, magicUrl: string, token: string) 
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif; background-color: #ffffff; margin: 0; padding: 0;">
   <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-    <h1 style="color: #333; font-size: 24px; font-weight: bold; margin: 0 0 24px 0;">Sign In to RoameSIM</h1>
+    <h1 style="color: #333; font-size: 24px; font-weight: bold; margin: 0 0 24px 0;">Sign In to Roam eSIM</h1>
     
     <p style="color: #333; font-size: 14px; line-height: 1.5; margin: 0 0 24px 0;">
-      Click the button below to sign in to your RoameSIM account:
+      Click the button below to sign in to your Roam eSIM account:
     </p>
     
     <div style="text-align: center; margin: 32px 0;">
       <a href="${magicUrl}" 
          style="background-color: #2563eb; color: #fff; text-decoration: none; padding: 12px 32px; border-radius: 6px; font-size: 16px; font-weight: bold; display: inline-block;">
-        Sign In to RoameSIM
+        Sign In to Roam eSIM
       </a>
     </div>
     
@@ -49,7 +49,7 @@ const generateMagicLinkEmail = (email: string, magicUrl: string, token: string) 
     
     <div style="margin-top: 48px; padding-top: 24px; border-top: 1px solid #eee;">
       <p style="color: #898989; font-size: 12px; margin: 0;">
-        <a href="https://roamesim.com" style="color: #898989; text-decoration: none;">RoameSIM</a> — Stay connected worldwide
+        <a href="https://esim.weroam.xyz" style="color: #898989; text-decoration: none;">Roam eSIM</a> — Stay connected worldwide
       </p>
     </div>
   </div>
@@ -92,9 +92,9 @@ serve(async (req) => {
 
     // Send the email
     const { data: emailData, error } = await resend.emails.send({
-      from: "RoameSIM <noreply@enterprise.weroam.xyz>",
+      from: "Roam eSIM <noreply@enterprise.weroam.xyz>",
       to: [user.email],
-      subject: "Your RoameSIM Sign-In Link",
+      subject: "Your Roam eSIM Sign-In Link",
       html,
     });
 
