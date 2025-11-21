@@ -453,15 +453,21 @@ export const useCartStore = create<CartStore>()(
           throw new Error('No checkout URL available');
         }
 
-        // Ensure channel parameter is always present
+        // Ensure channel parameter and return URL are set
         const checkoutUrlObj = new URL(url);
+        
+        // Set channel for online store access
         if (!checkoutUrlObj.searchParams.has('channel')) {
           checkoutUrlObj.searchParams.set('channel', 'online_store');
-          url = checkoutUrlObj.toString();
-          
-          // Update state with corrected URL
-          set({ checkoutUrl: url });
         }
+        
+        // Set return URL after checkout completion
+        checkoutUrlObj.searchParams.set('return_to', `${window.location.origin}/orders`);
+        
+        url = checkoutUrlObj.toString();
+        
+        // Update state with corrected URL
+        set({ checkoutUrl: url });
 
         return url;
       }
