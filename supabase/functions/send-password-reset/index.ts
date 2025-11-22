@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+const fromAddress = Deno.env.get("EMAIL_FROM_ADDRESS") || "noreply@enterprise.weroam.xyz";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,7 +147,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Send password reset email via Resend
     const emailResponse = await resend.emails.send({
-      from: "Roam eSIM <noreply@enterprise.weroam.xyz>",
+      from: `Roam eSIM <${fromAddress}>`,
       to: [email],
       subject: "Reset Your Roam eSIM Password",
       html: generatePasswordResetEmail(resetUrl, email),
