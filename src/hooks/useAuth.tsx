@@ -101,18 +101,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const redirectUrl = `${window.location.origin}/`;
-    
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: redirectUrl,
         data: {
           full_name: fullName
         }
       }
     });
+    
+    if (!error) {
+      // Send custom welcome email
+      try {
+        await supabase.functions.invoke('send-welcome-notification', {
+          body: { email, fullName }
+        });
+      } catch (emailError) {
+        console.error('Error sending welcome email:', emailError);
+        // Don't fail signup if email fails
+      }
+    }
     
     return { error };
   };
