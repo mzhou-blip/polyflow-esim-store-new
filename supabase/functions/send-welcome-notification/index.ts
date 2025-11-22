@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+const fromAddress = Deno.env.get("EMAIL_FROM_ADDRESS") || "noreply@enterprise.weroam.xyz";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -103,7 +104,7 @@ const handler = async (req: Request): Promise<Response> => {
     console.log(`Sending welcome email to: ${email}`);
 
     const emailResponse = await resend.emails.send({
-      from: "Roam eSIM <noreply@enterprise.weroam.xyz>",
+      from: `Roam eSIM <${fromAddress}>`,
       to: [email],
       subject: "Welcome to Roam eSIM - Your Account is Ready!",
       html: generateWelcomeEmail(fullName),
