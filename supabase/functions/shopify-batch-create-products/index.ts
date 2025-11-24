@@ -62,7 +62,7 @@ const PRODUCT_SET_MUTATION = `
 `;
 
 const INVENTORY_ITEM_UPDATE_MUTATION = `
-  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemUpdateInput!) {
+  mutation InventoryItemUpdate($id: ID!, $input: InventoryItemInput!) {
     inventoryItemUpdate(id: $id, input: $input) {
       inventoryItem {
         id
