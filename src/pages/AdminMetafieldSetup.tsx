@@ -161,6 +161,8 @@ export default function AdminMetafieldSetup() {
   const [existingCollections, setExistingCollections] = useState<Array<{
     title: string;
     handle: string;
+    minPrice?: { value: string; type: string } | null;
+    bestNetwork?: { value: string; type: string } | null;
   }>>([]);
   const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
   const [singleCountries, setSingleCountries] = useState<string[]>([]);
@@ -1900,19 +1902,39 @@ export default function AdminMetafieldSetup() {
         const calculatedMeta = metadata[countryName];
         
         if (calculatedMeta) {
+          // Parse current values (now available from query)
           const currentMinPrice = collection.minPrice?.value 
             ? parseFloat(collection.minPrice.value) 
             : null;
           const currentBestNetwork = collection.bestNetwork?.value?.trim() || null;
           
-          const hasChanges = 
-            (currentMinPrice !== null && Math.abs(currentMinPrice - calculatedMeta.minPrice) > 0.01) ||
-            (currentBestNetwork !== calculatedMeta.bestNetwork);
+          // Check for changes or missing metafields
+          const metafieldsMissing = !collection.minPrice && !collection.bestNetwork;
           
-          if (hasChanges) {
+          const priceChanged = currentMinPrice !== null && 
+                              calculatedMeta.minPrice !== undefined &&
+                              Math.abs(currentMinPrice - calculatedMeta.minPrice) > 0.01;
+          
+          const networkChanged = currentBestNetwork !== null && 
+                                calculatedMeta.bestNetwork !== undefined &&
+                                currentBestNetwork !== calculatedMeta.bestNetwork;
+          
+          if (metafieldsMissing || priceChanged || networkChanged) {
+            const changeReason = metafieldsMissing ? 'Missing metafields' : 
+                                priceChanged && networkChanged ? 'Both changed' :
+                                priceChanged ? 'Price changed' : 'Network changed';
+            
             console.log(`  ⚠️ ${countryName} needs update:`, {
-              current: { price: currentMinPrice, network: currentBestNetwork },
-              new: { price: calculatedMeta.minPrice, network: calculatedMeta.bestNetwork }
+              current: { 
+                price: currentMinPrice, 
+                network: currentBestNetwork,
+                missing: metafieldsMissing 
+              },
+              new: { 
+                price: calculatedMeta.minPrice, 
+                network: calculatedMeta.bestNetwork 
+              },
+              reason: changeReason
             });
             collectionsToUpdate.push(countryName);
           }
@@ -2543,8 +2565,10 @@ export default function AdminMetafieldSetup() {
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Country</TableHead>
                                   <TableHead>Preview</TableHead>
-                                  <TableHead>Starting Price</TableHead>
-                                  <TableHead>Network</TableHead>
+                                  <TableHead className="text-center">Current Price</TableHead>
+                                  <TableHead className="text-center">New Price</TableHead>
+                                  <TableHead className="text-center">Current Network</TableHead>
+                                  <TableHead className="text-center">New Network</TableHead>
                                   <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
@@ -2560,6 +2584,56 @@ export default function AdminMetafieldSetup() {
                                   const hasCollection = !newCollectionsNeeded.includes(country);
                                   const meta = collectionMetadata[country];
                                   
+                                  // Find existing collection data
+                                  const existingCollection = existingCollections.find((c: any) => {
+                                    const handleCountry = c.handle
+                                      ?.replace('esim-', '')
+                                      .split('-')
+                                      .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+                                      .join(' ');
+                                    return handleCountry === country;
+                                  });
+                                  
+                                  const currentPrice = existingCollection?.minPrice?.value ? parseFloat(existingCollection.minPrice.value) : null;
+                                  const newPrice = meta?.minPrice;
+                                  const currentNetwork = existingCollection?.bestNetwork?.value?.trim() || null;
+                                  const newNetwork = meta?.bestNetwork;
+                                  
+                                  // Calculate update status
+                                  const metafieldsMissing = hasCollection && !existingCollection?.minPrice && !existingCollection?.bestNetwork;
+                                  const priceChanged = currentPrice !== null && newPrice !== undefined && 
+                                                      Math.abs(currentPrice - newPrice) > 0.01;
+                                  const networkChanged = currentNetwork !== null && newNetwork !== undefined && 
+                                                        currentNetwork !== newNetwork;
+                                  
+                                  let updateStatusLabel = '-';
+                                  let updateStatusClass = 'text-muted-foreground';
+                                  let UpdateIcon = null;
+                                  
+                                  if (!hasCollection) {
+                                    updateStatusLabel = '-';
+                                  } else if (metafieldsMissing) {
+                                    updateStatusLabel = 'Missing Data';
+                                    updateStatusClass = 'text-red-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged && networkChanged) {
+                                    updateStatusLabel = 'Both Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged) {
+                                    updateStatusLabel = 'Price Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (networkChanged) {
+                                    updateStatusLabel = 'Network Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else {
+                                    updateStatusLabel = 'Up to Date';
+                                    updateStatusClass = 'text-green-600';
+                                    UpdateIcon = CheckCircle2;
+                                  }
+                                  
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
@@ -2573,11 +2647,37 @@ export default function AdminMetafieldSetup() {
                                           </div>
                                         )}
                                       </TableCell>
-                                      <TableCell className="text-sm">
-                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || currentPrice === null ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          `$${currentPrice.toFixed(2)}`
+                                        )}
                                       </TableCell>
-                                      <TableCell>
-                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newPrice !== undefined ? (
+                                          <span className={priceChanged ? 'text-orange-600' : ''}>
+                                            ${newPrice.toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || !currentNetwork ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <span className="text-xs bg-muted px-2 py-1 rounded">{currentNetwork}</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newNetwork ? (
+                                          <span className={`text-xs px-2 py-1 rounded ${networkChanged ? 'bg-orange-100 text-orange-600' : 'bg-muted'}`}>
+                                            {newNetwork}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
                                       </TableCell>
                                       <TableCell className="text-sm">
                                         {meta ? `${meta.productCount}` : '-'}
@@ -2602,19 +2702,10 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {collectionsNeedingUpdate.includes(country) ? (
-                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
-                                            <AlertTriangle className="w-3.5 h-3.5" />
-                                            <span>Needs Update</span>
-                                          </div>
-                                        ) : hasCollection ? (
-                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>Up to Date</span>
-                                          </div>
-                                        ) : (
-                                          <span className="text-xs text-muted-foreground">-</span>
-                                        )}
+                                        <div className={`inline-flex items-center gap-1 text-xs ${updateStatusClass}`}>
+                                          {UpdateIcon && <UpdateIcon className="w-3.5 h-3.5" />}
+                                          <span>{updateStatusLabel}</span>
+                                        </div>
                                       </TableCell>
                                       <TableCell className="text-center">
                                         {!hasCollection ? (
@@ -2680,8 +2771,10 @@ export default function AdminMetafieldSetup() {
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Region</TableHead>
                                   <TableHead>Preview</TableHead>
-                                  <TableHead>Starting Price</TableHead>
-                                  <TableHead>Network</TableHead>
+                                  <TableHead className="text-center">Current Price</TableHead>
+                                  <TableHead className="text-center">New Price</TableHead>
+                                  <TableHead className="text-center">Current Network</TableHead>
+                                  <TableHead className="text-center">New Network</TableHead>
                                   <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
@@ -2697,6 +2790,56 @@ export default function AdminMetafieldSetup() {
                                   const hasCollection = !newCollectionsNeeded.includes(country);
                                   const meta = collectionMetadata[country];
                                   
+                                  // Find existing collection data
+                                  const existingCollection = existingCollections.find((c: any) => {
+                                    const handleCountry = c.handle
+                                      ?.replace('esim-', '')
+                                      .split('-')
+                                      .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+                                      .join(' ');
+                                    return handleCountry === country;
+                                  });
+                                  
+                                  const currentPrice = existingCollection?.minPrice?.value ? parseFloat(existingCollection.minPrice.value) : null;
+                                  const newPrice = meta?.minPrice;
+                                  const currentNetwork = existingCollection?.bestNetwork?.value?.trim() || null;
+                                  const newNetwork = meta?.bestNetwork;
+                                  
+                                  // Calculate update status
+                                  const metafieldsMissing = hasCollection && !existingCollection?.minPrice && !existingCollection?.bestNetwork;
+                                  const priceChanged = currentPrice !== null && newPrice !== undefined && 
+                                                      Math.abs(currentPrice - newPrice) > 0.01;
+                                  const networkChanged = currentNetwork !== null && newNetwork !== undefined && 
+                                                        currentNetwork !== newNetwork;
+                                  
+                                  let updateStatusLabel = '-';
+                                  let updateStatusClass = 'text-muted-foreground';
+                                  let UpdateIcon = null;
+                                  
+                                  if (!hasCollection) {
+                                    updateStatusLabel = '-';
+                                  } else if (metafieldsMissing) {
+                                    updateStatusLabel = 'Missing Data';
+                                    updateStatusClass = 'text-red-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged && networkChanged) {
+                                    updateStatusLabel = 'Both Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged) {
+                                    updateStatusLabel = 'Price Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (networkChanged) {
+                                    updateStatusLabel = 'Network Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else {
+                                    updateStatusLabel = 'Up to Date';
+                                    updateStatusClass = 'text-green-600';
+                                    UpdateIcon = CheckCircle2;
+                                  }
+                                  
                                   return (
                                     <TableRow key={index}>
                                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
@@ -2710,11 +2853,37 @@ export default function AdminMetafieldSetup() {
                                           </div>
                                         )}
                                       </TableCell>
-                                      <TableCell className="text-sm">
-                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || currentPrice === null ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          `$${currentPrice.toFixed(2)}`
+                                        )}
                                       </TableCell>
-                                      <TableCell>
-                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newPrice !== undefined ? (
+                                          <span className={priceChanged ? 'text-orange-600' : ''}>
+                                            ${newPrice.toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || !currentNetwork ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <span className="text-xs bg-muted px-2 py-1 rounded">{currentNetwork}</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newNetwork ? (
+                                          <span className={`text-xs px-2 py-1 rounded ${networkChanged ? 'bg-orange-100 text-orange-600' : 'bg-muted'}`}>
+                                            {newNetwork}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
                                       </TableCell>
                                       <TableCell className="text-sm">
                                         {meta ? `${meta.productCount}` : '-'}
@@ -2739,19 +2908,10 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {collectionsNeedingUpdate.includes(country) ? (
-                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
-                                            <AlertTriangle className="w-3.5 h-3.5" />
-                                            <span>Needs Update</span>
-                                          </div>
-                                        ) : hasCollection ? (
-                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>Up to Date</span>
-                                          </div>
-                                        ) : (
-                                          <span className="text-xs text-muted-foreground">-</span>
-                                        )}
+                                        <div className={`inline-flex items-center gap-1 text-xs ${updateStatusClass}`}>
+                                          {UpdateIcon && <UpdateIcon className="w-3.5 h-3.5" />}
+                                          <span>{updateStatusLabel}</span>
+                                        </div>
                                       </TableCell>
                                       <TableCell className="text-center">
                                         {!hasCollection ? (

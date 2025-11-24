@@ -23,6 +23,14 @@ Deno.serve(async (req) => {
               id
               title
               handle
+              minPrice: metafield(namespace: "custom", key: "min_price") {
+                value
+                type
+              }
+              bestNetwork: metafield(namespace: "custom", key: "best_network") {
+                value
+                type
+              }
             }
           }
         }
@@ -87,6 +95,8 @@ Deno.serve(async (req) => {
       id: edge.node.id,
       title: edge.node.title,
       handle: edge.node.handle,
+      minPrice: edge.node.minPrice,
+      bestNetwork: edge.node.bestNetwork,
     }));
 
     return new Response(
