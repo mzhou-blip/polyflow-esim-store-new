@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Globe } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { formatPrice, formatDataSize, formatDuration, getBestNetworkType, getNetworkCoverage, getDataBytes, getDuration, getProductImageUrl, getProductImageAlt } from "@/lib/productDataUtils";
+import { formatPrice, formatDataSize, formatDuration, getDataBytes, getDuration, getProductImageUrl, getProductImageAlt } from "@/lib/productDataUtils";
 import type { ShopifyProduct } from "@/lib/shopify";
 
 interface ProductCardProps {
@@ -14,10 +14,8 @@ interface ProductCardProps {
 export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const coverage = getNetworkCoverage(product);
   const dataBytes = getDataBytes(product);
   const duration = getDuration(product);
-  const bestNetwork = getBestNetworkType(product);
   const isDailyPlan = duration.amount === 1 && duration.unit === 'DAY';
   const priceInCents = parseFloat(product.node.priceRange.minVariantPrice.amount) * 100;
   const productImageUrl = getProductImageUrl(product);
@@ -63,18 +61,9 @@ export const ProductCard = ({ product, variant = 'default' }: ProductCardProps) 
               {product.node.title}
             </h3>
             
-            <p className="text-sm font-medium text-foreground mb-1">
+            <p className="text-sm font-medium text-foreground mb-2">
               {formatDataSize(dataBytes)} | {formatDuration(duration)}
             </p>
-            
-            <div className="flex items-center gap-2 mb-2">
-              <Badge variant="outline" className="text-xs">
-                {bestNetwork}
-              </Badge>
-              <span className="text-xs text-muted-foreground line-clamp-1">
-                {coverage[0]?.operatorList[0]?.operatorName || ''}
-              </span>
-            </div>
             
             <p className="text-lg font-bold text-primary mb-3">
               USD ${formatPrice(priceInCents)}
