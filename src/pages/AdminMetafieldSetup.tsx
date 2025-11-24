@@ -98,6 +98,11 @@ export default function AdminMetafieldSetup() {
   // Full sync states
   const [isSyncing, setIsSyncing] = useState(false);
   
+  // Collection update states
+  const [collectionsNeedingUpdate, setCollectionsNeedingUpdate] = useState<string[]>([]);
+  const [isUpdatingCollections, setIsUpdatingCollections] = useState(false);
+  const [updatingCollectionHandle, setUpdatingCollectionHandle] = useState<string | null>(null);
+  
   // Per-row collection creation state
   const [creatingCollectionCountry, setCreatingCollectionCountry] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState({ 
@@ -1571,6 +1576,69 @@ export default function AdminMetafieldSetup() {
   };
 
   /**
+   * Update collection metafields for countries that need updates
+   */
+  const updateCollectionMetafields = async (countryNames: string[]) => {
+    if (countryNames.length === 0) {
+      toast.info('No collections to update');
+      return;
+    }
+
+    setIsUpdatingCollections(true);
+    
+    try {
+      const collectionsData = countryNames.map(country => {
+        const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+        const handle = `esim-${slug}`;
+        const meta = collectionMetadata[country];
+        
+        return {
+          handle,
+          minPrice: meta?.minPrice,
+          bestNetwork: meta?.bestNetwork
+        };
+      });
+
+      console.log(`🔄 Updating ${collectionsData.length} collections...`);
+
+      const { data, error } = await supabase.functions.invoke('shopify-update-collection-metafields', {
+        body: { collections: collectionsData }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data?.success) {
+        toast.success(`Updated ${data.updated} collection(s)`, {
+          description: data.errors?.length > 0 
+            ? `${data.errors.length} failed` 
+            : 'All metafields updated successfully'
+        });
+        
+        setCollectionsNeedingUpdate([]);
+        await analyzeProductsForCollections();
+      }
+    } catch (error) {
+      console.error('Failed to update collections:', error);
+      toast.error('Update failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsUpdatingCollections(false);
+    }
+  };
+
+  /**
+   * Update a single collection's metafields
+   */
+  const updateSingleCollection = async (countryName: string) => {
+    setUpdatingCollectionHandle(countryName);
+    await updateCollectionMetafields([countryName]);
+    setUpdatingCollectionHandle(null);
+  };
+
+  /**
    * Create a single collection for a specific country/region
    */
   const createSingleCollection = async (countryName: string) => {
@@ -1811,6 +1879,48 @@ export default function AdminMetafieldSetup() {
       const existingCountries = Array.from(existingCountriesSet);
       console.log(`✅ STEP 4 COMPLETE: ${existingCountries.length} countries already have eSIM collections`);
       console.log(`   Sample existing: ${existingCountries.slice(0, 5).join(', ')}...`);
+      
+      // ============= STEP 4.5: Detect Collections Needing Updates =============
+      console.log('🔍 STEP 4.5: Checking for collection metadata changes...');
+      
+      const collectionsToUpdate: string[] = [];
+      
+      for (const collection of existingEsimCollections) {
+        const handle = collection.handle;
+        
+        let countryName = '';
+        if (handle?.startsWith('esim-')) {
+          countryName = handle
+            .replace('esim-', '')
+            .split('-')
+            .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(' ');
+        }
+        
+        const calculatedMeta = metadata[countryName];
+        
+        if (calculatedMeta) {
+          const currentMinPrice = collection.minPrice?.value 
+            ? parseFloat(collection.minPrice.value) 
+            : null;
+          const currentBestNetwork = collection.bestNetwork?.value?.trim() || null;
+          
+          const hasChanges = 
+            (currentMinPrice !== null && Math.abs(currentMinPrice - calculatedMeta.minPrice) > 0.01) ||
+            (currentBestNetwork !== calculatedMeta.bestNetwork);
+          
+          if (hasChanges) {
+            console.log(`  ⚠️ ${countryName} needs update:`, {
+              current: { price: currentMinPrice, network: currentBestNetwork },
+              new: { price: calculatedMeta.minPrice, network: calculatedMeta.bestNetwork }
+            });
+            collectionsToUpdate.push(countryName);
+          }
+        }
+      }
+      
+      console.log(`✅ STEP 4.5 COMPLETE: ${collectionsToUpdate.length} collections need metadata updates`);
+      setCollectionsNeedingUpdate(collectionsToUpdate);
       
       // ============= STEP 5: Determine NEW Collections Needed =============
       console.log('🆕 STEP 5: Determining which new collections need to be created...');
@@ -2354,7 +2464,7 @@ export default function AdminMetafieldSetup() {
               {discoveredCountries.length > 0 && (
                 <div className="space-y-3 border rounded-lg p-4 bg-card">
                   {/* Summary Stats */}
-                  <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="grid grid-cols-4 gap-3 text-center">
                     <div className="p-2 rounded bg-muted">
                       <div className="text-2xl font-bold text-primary">{discoveredCountries.length}</div>
                       <div className="text-xs text-muted-foreground">Total Countries</div>
@@ -2366,6 +2476,10 @@ export default function AdminMetafieldSetup() {
                     <div className="p-2 rounded bg-muted">
                       <div className="text-2xl font-bold text-blue-600">{newCollectionsNeeded.length}</div>
                       <div className="text-xs text-muted-foreground">New Needed</div>
+                    </div>
+                    <div className="p-2 rounded bg-muted">
+                      <div className="text-2xl font-bold text-orange-600">{collectionsNeedingUpdate.length}</div>
+                      <div className="text-xs text-muted-foreground">Need Updates</div>
                     </div>
                   </div>
                   
@@ -2435,6 +2549,7 @@ export default function AdminMetafieldSetup() {
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Update Status</TableHead>
                                   <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
@@ -2487,9 +2602,22 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {hasCollection ? (
-                                          <span className="text-xs text-muted-foreground">-</span>
+                                        {collectionsNeedingUpdate.includes(country) ? (
+                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
+                                            <AlertTriangle className="w-3.5 h-3.5" />
+                                            <span>Needs Update</span>
+                                          </div>
+                                        ) : hasCollection ? (
+                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>Up to Date</span>
+                                          </div>
                                         ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {!hasCollection ? (
                                           <Button 
                                             size="sm" 
                                             variant="outline"
@@ -2501,6 +2629,21 @@ export default function AdminMetafieldSetup() {
                                             )}
                                             Create
                                           </Button>
+                                        ) : collectionsNeedingUpdate.includes(country) ? (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => updateSingleCollection(country)}
+                                            disabled={updatingCollectionHandle === country}
+                                          >
+                                            {updatingCollectionHandle === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            <RefreshCw className="w-3 h-3 mr-1" />
+                                            Update
+                                          </Button>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2543,6 +2686,7 @@ export default function AdminMetafieldSetup() {
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Update Status</TableHead>
                                   <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
@@ -2595,9 +2739,22 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {hasCollection ? (
-                                          <span className="text-xs text-muted-foreground">-</span>
+                                        {collectionsNeedingUpdate.includes(country) ? (
+                                          <div className="inline-flex items-center gap-1 text-orange-600 text-xs">
+                                            <AlertTriangle className="w-3.5 h-3.5" />
+                                            <span>Needs Update</span>
+                                          </div>
+                                        ) : hasCollection ? (
+                                          <div className="inline-flex items-center gap-1 text-green-600 text-xs">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>Up to Date</span>
+                                          </div>
                                         ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {!hasCollection ? (
                                           <Button 
                                             size="sm" 
                                             variant="outline"
@@ -2609,6 +2766,21 @@ export default function AdminMetafieldSetup() {
                                             )}
                                             Create
                                           </Button>
+                                        ) : collectionsNeedingUpdate.includes(country) ? (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => updateSingleCollection(country)}
+                                            disabled={updatingCollectionHandle === country}
+                                          >
+                                            {updatingCollectionHandle === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            <RefreshCw className="w-3 h-3 mr-1" />
+                                            Update
+                                          </Button>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2648,6 +2820,20 @@ export default function AdminMetafieldSetup() {
                 >
                   {isCreatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                   Confirm & Create {newCollectionsNeeded.length} New Collections
+                </Button>
+              )}
+              
+              {/* Update Collections Button - Show if collections need metadata updates */}
+              {collectionsNeedingUpdate.length > 0 && (
+                <Button 
+                  onClick={() => updateCollectionMetafields(collectionsNeedingUpdate)}
+                  disabled={isUpdatingCollections}
+                  variant="secondary"
+                  className="w-full"
+                >
+                  {isUpdatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Update {collectionsNeedingUpdate.length} Collection Metafields
                 </Button>
               )}
               
