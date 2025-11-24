@@ -9,6 +9,9 @@ verify_jwt = false
 [functions.shopify-list-collections]
 verify_jwt = false
 
+[functions.shopify-update-collection-metafields]
+verify_jwt = false
+
 [functions.roam-create-order]
 verify_jwt = true
 
