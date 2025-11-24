@@ -19,6 +19,7 @@ import OrderDetail from "./pages/OrderDetail";
 import OrderLookup from "./pages/OrderLookup";
 import MyESims from "./pages/MyESims";
 import PublicESimProfile from "./pages/PublicESimProfile";
+import VerifyEmail from "./pages/VerifyEmail";
 
 import AdminMetafieldSetup from "./pages/AdminMetafieldSetup";
 import NotFound from "./pages/NotFound";
@@ -103,6 +104,7 @@ const App = () => {
               <Route path="/region/:regionKey" element={<RegionProducts />} />
               <Route path="/product/:handle" element={<ProductDetail />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
