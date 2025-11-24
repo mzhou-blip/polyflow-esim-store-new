@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, ShopifyProduct } from '@/lib/shopify';
@@ -169,6 +171,9 @@ export default function AdminMetafieldSetup() {
   }>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showImagePreview, setShowImagePreview] = useState(false);
+  
+  // Orphaned products handling state
+  const [autoDraftOrphaned, setAutoDraftOrphaned] = useState(true);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -981,7 +986,46 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number) => {
+  const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number, autoBatch = false) => {
+    // Auto-batching logic: Process all products in batches of 50 automatically
+    if (autoBatch) {
+      console.log('🔄 Auto-batch mode activated - processing all products in batches of 50...');
+      
+      // Load total count first
+      const { data: roamData, error } = await supabase.functions.invoke('roam-list-products');
+      if (error || !roamData.success) {
+        toast.error('Failed to load product count for auto-batch');
+        return;
+      }
+      
+      const totalProducts = roamData.data.products.length;
+      const BATCH_SIZE = 50;
+      
+      toast.info(`Starting auto-batch sync of ${totalProducts} products...`);
+      
+      // Loop through all batches
+      for (let offset = 0; offset < totalProducts; offset += BATCH_SIZE) {
+        const batchNum = Math.floor(offset / BATCH_SIZE) + 1;
+        const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+        
+        console.log(`🔄 Auto-batch ${batchNum}/${totalBatches}: Processing ${offset + 1}-${Math.min(offset + BATCH_SIZE, totalProducts)} of ${totalProducts}`);
+        toast.info(`Processing batch ${batchNum}/${totalBatches}...`);
+        
+        // Recursively call fullSync for this batch (without autoBatch to avoid infinite loop)
+        await fullSync(false, offset, BATCH_SIZE, false);
+        
+        // Delay between batches (2 seconds to avoid rate limits)
+        if (offset + BATCH_SIZE < totalProducts) {
+          console.log('⏳ Waiting 2s before next batch...');
+          toast.info(`Batch ${batchNum} complete. Waiting 2s before next batch...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+      
+      toast.success(`🎉 Full sync complete! Processed all ${totalProducts} products in ${Math.ceil(totalProducts / BATCH_SIZE)} batches.`);
+      return;
+    }
+    
     setIsSyncing(true);
     const syncStartTime = Date.now();
     setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
@@ -1393,6 +1437,46 @@ export default function AdminMetafieldSetup() {
         
         if (orphanedInShopify.length > 0) {
           console.warn('⚠️ Orphaned in Shopify (not in Roam):', orphanedInShopify);
+        }
+        
+        // Phase 6.5: Handle Orphaned Products (products in Shopify but not in Roam)
+        if (orphanedInShopify.length > 0 && autoDraftOrphaned) {
+          console.log(`🔧 Phase 6.5: Found ${orphanedInShopify.length} orphaned products (not in Roam)`);
+          toast.info(`Found ${orphanedInShopify.length} products no longer in Roam. Setting to draft...`);
+          setSyncProgress({ phase: 6.5, phaseName: 'Setting Orphaned Products to Draft', current: 0, total: orphanedInShopify.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+          
+          // Get product IDs for orphaned SKUs
+          const orphanedProductIds: string[] = [];
+          shopifyProducts.forEach((product, sku) => {
+            if (orphanedInShopify.includes(sku)) {
+              // Extract numeric ID from GID format
+              const id = product.id;
+              orphanedProductIds.push(id);
+            }
+          });
+          
+          if (orphanedProductIds.length > 0) {
+            // Set to draft using edge function
+            const { data, error } = await supabase.functions.invoke('shopify-set-products-draft', {
+              body: { productIds: orphanedProductIds }
+            });
+            
+            if (error) {
+              console.error('Error setting orphaned products to draft:', error);
+              toast.error(`Failed to set orphaned products to draft: ${error.message}`);
+            } else if (data && data.success) {
+              console.log(`✅ Set ${data.updated} orphaned products to draft status`);
+              toast.success(`Set ${data.updated} discontinued products to draft`);
+              
+              if (data.errors && data.errors.length > 0) {
+                console.warn('Some products failed to update:', data.errors);
+                toast.warning(`${data.errors.length} products failed to update`);
+              }
+            }
+          }
+        } else if (orphanedInShopify.length > 0) {
+          console.log(`ℹ️ Found ${orphanedInShopify.length} orphaned products, but auto-draft is disabled`);
+          toast.info(`Found ${orphanedInShopify.length} products no longer in Roam (skipped - auto-draft disabled)`);
         }
         
         if (issues.length > 0) {
@@ -2742,12 +2826,37 @@ export default function AdminMetafieldSetup() {
         </div>
       </Card>
       
+      <Card className="p-6 mb-6 border-amber-200 bg-amber-50/50">
+        <CardHeader className="p-0 mb-4">
+          <CardTitle>⚙️ Sync Settings</CardTitle>
+          <CardDescription>Configure how orphaned products are handled during sync</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="auto-draft"
+              checked={autoDraftOrphaned}
+              onCheckedChange={(checked) => setAutoDraftOrphaned(checked === true)}
+            />
+            <Label
+              htmlFor="auto-draft"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+            >
+              Automatically set discontinued products to draft
+            </Label>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2 ml-6">
+            When enabled, products that exist in Shopify but not in Roam will be set to draft status during sync.
+          </p>
+        </CardContent>
+      </Card>
+      
       <Card className="p-6 border-green-200 bg-green-50/50">
         <div className="space-y-4">
           <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Optimized for 1000+ Products)</h2>
           <p className="text-sm text-muted-foreground">
             Complete synchronization with smart change detection: Only updates what changed, skips unchanged products, 
-            and processes in parallel batches. Uses retail pricing from Roam.
+            and processes in parallel batches. Uses retail pricing from Roam. Auto-batches in groups of 50 to prevent timeouts.
           </p>
           
           {syncAnalysis.toCreate > 0 || syncAnalysis.toUpdate > 0 || syncAnalysis.unchanged > 0 ? (
@@ -2792,56 +2901,19 @@ export default function AdminMetafieldSetup() {
             </Button>
             
             <Button 
-              onClick={syncNextBatch} 
-              disabled={isSyncing || isPublishing}
-              variant="outline"
-              className="border-blue-500 text-blue-600 hover:bg-blue-50"
-            >
-              {isSyncing && currentBatchOffset > 0 && !isTestMode ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Batch {Math.floor(currentBatchOffset / 50) + 1}: Phase {syncProgress.phase}/6...
-                </>
-              ) : (
-                <>
-                  📦 Sync Next Batch (50)
-                  {totalProductCount > 0 && (
-                    <span className="ml-2 text-xs bg-blue-500/10 px-2 py-0.5 rounded">
-                      {currentBatchOffset}/{totalProductCount}
-                    </span>
-                  )}
-                </>
-              )}
-            </Button>
-            
-            {currentBatchOffset > 0 && (
-              <Button 
-                onClick={() => {
-                  setCurrentBatchOffset(0);
-                  toast.info('Batch counter reset to start');
-                }} 
-                disabled={isSyncing || isPublishing}
-                variant="ghost"
-                size="sm"
-              >
-                Reset Batch
-              </Button>
-            )}
-            
-            <Button 
-              onClick={() => fullSync(false)} 
+              onClick={() => fullSync(false, undefined, undefined, true)} 
               disabled={isSyncing || isPublishing}
               variant="default"
               className="bg-primary"
             >
-              {isSyncing && !isTestMode && currentBatchOffset === 0 ? (
+              {isSyncing && !isTestMode ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Phase {syncProgress.phase}/6: {syncProgress.phaseName}...
                 </>
               ) : (
                 <>
-                  🔄 Full Sync (Data Only)
+                  🔄 Full Sync
                 </>
               )}
             </Button>

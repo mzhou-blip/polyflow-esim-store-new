@@ -63,6 +63,9 @@ verify_jwt = true
 [functions.shopify-set-no-shipping]
 verify_jwt = false
 
+[functions.shopify-set-products-draft]
+verify_jwt = false
+
 [functions.send-welcome-email]
 verify_jwt = false
 
