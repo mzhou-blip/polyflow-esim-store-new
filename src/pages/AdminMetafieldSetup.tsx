@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, ShopifyProduct } from '@/lib/shopify';
@@ -96,6 +98,11 @@ export default function AdminMetafieldSetup() {
   // Full sync states
   const [isSyncing, setIsSyncing] = useState(false);
   
+  // Collection update states
+  const [collectionsNeedingUpdate, setCollectionsNeedingUpdate] = useState<string[]>([]);
+  const [isUpdatingCollections, setIsUpdatingCollections] = useState(false);
+  const [updatingCollectionHandle, setUpdatingCollectionHandle] = useState<string | null>(null);
+  
   // Per-row collection creation state
   const [creatingCollectionCountry, setCreatingCollectionCountry] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState({ 
@@ -154,6 +161,8 @@ export default function AdminMetafieldSetup() {
   const [existingCollections, setExistingCollections] = useState<Array<{
     title: string;
     handle: string;
+    minPrice?: { value: string; type: string } | null;
+    bestNetwork?: { value: string; type: string } | null;
   }>>([]);
   const [newCollectionsNeeded, setNewCollectionsNeeded] = useState<string[]>([]);
   const [singleCountries, setSingleCountries] = useState<string[]>([]);
@@ -169,6 +178,9 @@ export default function AdminMetafieldSetup() {
   }>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showImagePreview, setShowImagePreview] = useState(false);
+  
+  // Orphaned products handling state
+  const [autoDraftOrphaned, setAutoDraftOrphaned] = useState(true);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -981,7 +993,46 @@ export default function AdminMetafieldSetup() {
     }
   };
 
-  const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number) => {
+  const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number, autoBatch = false) => {
+    // Auto-batching logic: Process all products in batches of 50 automatically
+    if (autoBatch) {
+      console.log('🔄 Auto-batch mode activated - processing all products in batches of 50...');
+      
+      // Load total count first
+      const { data: roamData, error } = await supabase.functions.invoke('roam-list-products');
+      if (error || !roamData.success) {
+        toast.error('Failed to load product count for auto-batch');
+        return;
+      }
+      
+      const totalProducts = roamData.data.products.length;
+      const BATCH_SIZE = 50;
+      
+      toast.info(`Starting auto-batch sync of ${totalProducts} products...`);
+      
+      // Loop through all batches
+      for (let offset = 0; offset < totalProducts; offset += BATCH_SIZE) {
+        const batchNum = Math.floor(offset / BATCH_SIZE) + 1;
+        const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+        
+        console.log(`🔄 Auto-batch ${batchNum}/${totalBatches}: Processing ${offset + 1}-${Math.min(offset + BATCH_SIZE, totalProducts)} of ${totalProducts}`);
+        toast.info(`Processing batch ${batchNum}/${totalBatches}...`);
+        
+        // Recursively call fullSync for this batch (without autoBatch to avoid infinite loop)
+        await fullSync(false, offset, BATCH_SIZE, false);
+        
+        // Delay between batches (2 seconds to avoid rate limits)
+        if (offset + BATCH_SIZE < totalProducts) {
+          console.log('⏳ Waiting 2s before next batch...');
+          toast.info(`Batch ${batchNum} complete. Waiting 2s before next batch...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+      
+      toast.success(`🎉 Full sync complete! Processed all ${totalProducts} products in ${Math.ceil(totalProducts / BATCH_SIZE)} batches.`);
+      return;
+    }
+    
     setIsSyncing(true);
     const syncStartTime = Date.now();
     setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 5, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
@@ -1395,6 +1446,46 @@ export default function AdminMetafieldSetup() {
           console.warn('⚠️ Orphaned in Shopify (not in Roam):', orphanedInShopify);
         }
         
+        // Phase 6.5: Handle Orphaned Products (products in Shopify but not in Roam)
+        if (orphanedInShopify.length > 0 && autoDraftOrphaned) {
+          console.log(`🔧 Phase 6.5: Found ${orphanedInShopify.length} orphaned products (not in Roam)`);
+          toast.info(`Found ${orphanedInShopify.length} products no longer in Roam. Setting to draft...`);
+          setSyncProgress({ phase: 6.5, phaseName: 'Setting Orphaned Products to Draft', current: 0, total: orphanedInShopify.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+          
+          // Get product IDs for orphaned SKUs
+          const orphanedProductIds: string[] = [];
+          shopifyProducts.forEach((product, sku) => {
+            if (orphanedInShopify.includes(sku)) {
+              // Extract numeric ID from GID format
+              const id = product.id;
+              orphanedProductIds.push(id);
+            }
+          });
+          
+          if (orphanedProductIds.length > 0) {
+            // Set to draft using edge function
+            const { data, error } = await supabase.functions.invoke('shopify-set-products-draft', {
+              body: { productIds: orphanedProductIds }
+            });
+            
+            if (error) {
+              console.error('Error setting orphaned products to draft:', error);
+              toast.error(`Failed to set orphaned products to draft: ${error.message}`);
+            } else if (data && data.success) {
+              console.log(`✅ Set ${data.updated} orphaned products to draft status`);
+              toast.success(`Set ${data.updated} discontinued products to draft`);
+              
+              if (data.errors && data.errors.length > 0) {
+                console.warn('Some products failed to update:', data.errors);
+                toast.warning(`${data.errors.length} products failed to update`);
+              }
+            }
+          }
+        } else if (orphanedInShopify.length > 0) {
+          console.log(`ℹ️ Found ${orphanedInShopify.length} orphaned products, but auto-draft is disabled`);
+          toast.info(`Found ${orphanedInShopify.length} products no longer in Roam (skipped - auto-draft disabled)`);
+        }
+        
         if (issues.length > 0) {
           console.error('❌ Product Issues Found:', issues);
           toast.error('Sync completed with issues', {
@@ -1484,6 +1575,69 @@ export default function AdminMetafieldSetup() {
         description: error instanceof Error ? error.message : 'Unknown error'
       });
     }
+  };
+
+  /**
+   * Update collection metafields for countries that need updates
+   */
+  const updateCollectionMetafields = async (countryNames: string[]) => {
+    if (countryNames.length === 0) {
+      toast.info('No collections to update');
+      return;
+    }
+
+    setIsUpdatingCollections(true);
+    
+    try {
+      const collectionsData = countryNames.map(country => {
+        const slug = country.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+        const handle = `esim-${slug}`;
+        const meta = collectionMetadata[country];
+        
+        return {
+          handle,
+          minPrice: meta?.minPrice,
+          bestNetwork: meta?.bestNetwork
+        };
+      });
+
+      console.log(`🔄 Updating ${collectionsData.length} collections...`);
+
+      const { data, error } = await supabase.functions.invoke('shopify-update-collection-metafields', {
+        body: { collections: collectionsData }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data?.success) {
+        toast.success(`Updated ${data.updated} collection(s)`, {
+          description: data.errors?.length > 0 
+            ? `${data.errors.length} failed` 
+            : 'All metafields updated successfully'
+        });
+        
+        setCollectionsNeedingUpdate([]);
+        await analyzeProductsForCollections();
+      }
+    } catch (error) {
+      console.error('Failed to update collections:', error);
+      toast.error('Update failed', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      });
+    } finally {
+      setIsUpdatingCollections(false);
+    }
+  };
+
+  /**
+   * Update a single collection's metafields
+   */
+  const updateSingleCollection = async (countryName: string) => {
+    setUpdatingCollectionHandle(countryName);
+    await updateCollectionMetafields([countryName]);
+    setUpdatingCollectionHandle(null);
   };
 
   /**
@@ -1727,6 +1881,68 @@ export default function AdminMetafieldSetup() {
       const existingCountries = Array.from(existingCountriesSet);
       console.log(`✅ STEP 4 COMPLETE: ${existingCountries.length} countries already have eSIM collections`);
       console.log(`   Sample existing: ${existingCountries.slice(0, 5).join(', ')}...`);
+      
+      // ============= STEP 4.5: Detect Collections Needing Updates =============
+      console.log('🔍 STEP 4.5: Checking for collection metadata changes...');
+      
+      const collectionsToUpdate: string[] = [];
+      
+      for (const collection of existingEsimCollections) {
+        const handle = collection.handle;
+        
+        let countryName = '';
+        if (handle?.startsWith('esim-')) {
+          countryName = handle
+            .replace('esim-', '')
+            .split('-')
+            .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(' ');
+        }
+        
+        const calculatedMeta = metadata[countryName];
+        
+        if (calculatedMeta) {
+          // Parse current values (now available from query)
+          const currentMinPrice = collection.minPrice?.value 
+            ? parseFloat(collection.minPrice.value) 
+            : null;
+          const currentBestNetwork = collection.bestNetwork?.value?.trim() || null;
+          
+          // Check for changes or missing metafields
+          const metafieldsMissing = !collection.minPrice && !collection.bestNetwork;
+          
+          const priceChanged = currentMinPrice !== null && 
+                              calculatedMeta.minPrice !== undefined &&
+                              Math.abs(currentMinPrice - calculatedMeta.minPrice) > 0.01;
+          
+          const networkChanged = currentBestNetwork !== null && 
+                                calculatedMeta.bestNetwork !== undefined &&
+                                currentBestNetwork !== calculatedMeta.bestNetwork;
+          
+          if (metafieldsMissing || priceChanged || networkChanged) {
+            const changeReason = metafieldsMissing ? 'Missing metafields' : 
+                                priceChanged && networkChanged ? 'Both changed' :
+                                priceChanged ? 'Price changed' : 'Network changed';
+            
+            console.log(`  ⚠️ ${countryName} needs update:`, {
+              current: { 
+                price: currentMinPrice, 
+                network: currentBestNetwork,
+                missing: metafieldsMissing 
+              },
+              new: { 
+                price: calculatedMeta.minPrice, 
+                network: calculatedMeta.bestNetwork 
+              },
+              reason: changeReason
+            });
+            collectionsToUpdate.push(countryName);
+          }
+        }
+      }
+      
+      console.log(`✅ STEP 4.5 COMPLETE: ${collectionsToUpdate.length} collections need metadata updates`);
+      setCollectionsNeedingUpdate(collectionsToUpdate);
       
       // ============= STEP 5: Determine NEW Collections Needed =============
       console.log('🆕 STEP 5: Determining which new collections need to be created...');
@@ -2270,7 +2486,7 @@ export default function AdminMetafieldSetup() {
               {discoveredCountries.length > 0 && (
                 <div className="space-y-3 border rounded-lg p-4 bg-card">
                   {/* Summary Stats */}
-                  <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="grid grid-cols-4 gap-3 text-center">
                     <div className="p-2 rounded bg-muted">
                       <div className="text-2xl font-bold text-primary">{discoveredCountries.length}</div>
                       <div className="text-xs text-muted-foreground">Total Countries</div>
@@ -2282,6 +2498,10 @@ export default function AdminMetafieldSetup() {
                     <div className="p-2 rounded bg-muted">
                       <div className="text-2xl font-bold text-blue-600">{newCollectionsNeeded.length}</div>
                       <div className="text-xs text-muted-foreground">New Needed</div>
+                    </div>
+                    <div className="p-2 rounded bg-muted">
+                      <div className="text-2xl font-bold text-orange-600">{collectionsNeedingUpdate.length}</div>
+                      <div className="text-xs text-muted-foreground">Need Updates</div>
                     </div>
                   </div>
                   
@@ -2345,12 +2565,15 @@ export default function AdminMetafieldSetup() {
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Country</TableHead>
                                   <TableHead>Preview</TableHead>
-                                  <TableHead>Starting Price</TableHead>
-                                  <TableHead>Network</TableHead>
+                                  <TableHead className="text-center">Current Price</TableHead>
+                                  <TableHead className="text-center">New Price</TableHead>
+                                  <TableHead className="text-center">Current Network</TableHead>
+                                  <TableHead className="text-center">New Network</TableHead>
                                   <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Update Status</TableHead>
                                   <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
@@ -2360,6 +2583,56 @@ export default function AdminMetafieldSetup() {
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
                                   const meta = collectionMetadata[country];
+                                  
+                                  // Find existing collection data
+                                  const existingCollection = existingCollections.find((c: any) => {
+                                    const handleCountry = c.handle
+                                      ?.replace('esim-', '')
+                                      .split('-')
+                                      .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+                                      .join(' ');
+                                    return handleCountry === country;
+                                  });
+                                  
+                                  const currentPrice = existingCollection?.minPrice?.value ? parseFloat(existingCollection.minPrice.value) : null;
+                                  const newPrice = meta?.minPrice;
+                                  const currentNetwork = existingCollection?.bestNetwork?.value?.trim() || null;
+                                  const newNetwork = meta?.bestNetwork;
+                                  
+                                  // Calculate update status
+                                  const metafieldsMissing = hasCollection && !existingCollection?.minPrice && !existingCollection?.bestNetwork;
+                                  const priceChanged = currentPrice !== null && newPrice !== undefined && 
+                                                      Math.abs(currentPrice - newPrice) > 0.01;
+                                  const networkChanged = currentNetwork !== null && newNetwork !== undefined && 
+                                                        currentNetwork !== newNetwork;
+                                  
+                                  let updateStatusLabel = '-';
+                                  let updateStatusClass = 'text-muted-foreground';
+                                  let UpdateIcon = null;
+                                  
+                                  if (!hasCollection) {
+                                    updateStatusLabel = '-';
+                                  } else if (metafieldsMissing) {
+                                    updateStatusLabel = 'Missing Data';
+                                    updateStatusClass = 'text-red-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged && networkChanged) {
+                                    updateStatusLabel = 'Both Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged) {
+                                    updateStatusLabel = 'Price Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (networkChanged) {
+                                    updateStatusLabel = 'Network Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else {
+                                    updateStatusLabel = 'Up to Date';
+                                    updateStatusClass = 'text-green-600';
+                                    UpdateIcon = CheckCircle2;
+                                  }
                                   
                                   return (
                                     <TableRow key={index}>
@@ -2374,11 +2647,37 @@ export default function AdminMetafieldSetup() {
                                           </div>
                                         )}
                                       </TableCell>
-                                      <TableCell className="text-sm">
-                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || currentPrice === null ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          `$${currentPrice.toFixed(2)}`
+                                        )}
                                       </TableCell>
-                                      <TableCell>
-                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newPrice !== undefined ? (
+                                          <span className={priceChanged ? 'text-orange-600' : ''}>
+                                            ${newPrice.toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || !currentNetwork ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <span className="text-xs bg-muted px-2 py-1 rounded">{currentNetwork}</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newNetwork ? (
+                                          <span className={`text-xs px-2 py-1 rounded ${networkChanged ? 'bg-orange-100 text-orange-600' : 'bg-muted'}`}>
+                                            {newNetwork}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
                                       </TableCell>
                                       <TableCell className="text-sm">
                                         {meta ? `${meta.productCount}` : '-'}
@@ -2403,9 +2702,13 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {hasCollection ? (
-                                          <span className="text-xs text-muted-foreground">-</span>
-                                        ) : (
+                                        <div className={`inline-flex items-center gap-1 text-xs ${updateStatusClass}`}>
+                                          {UpdateIcon && <UpdateIcon className="w-3.5 h-3.5" />}
+                                          <span>{updateStatusLabel}</span>
+                                        </div>
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {!hasCollection ? (
                                           <Button 
                                             size="sm" 
                                             variant="outline"
@@ -2417,6 +2720,21 @@ export default function AdminMetafieldSetup() {
                                             )}
                                             Create
                                           </Button>
+                                        ) : collectionsNeedingUpdate.includes(country) ? (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => updateSingleCollection(country)}
+                                            disabled={updatingCollectionHandle === country}
+                                          >
+                                            {updatingCollectionHandle === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            <RefreshCw className="w-3 h-3 mr-1" />
+                                            Update
+                                          </Button>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2453,12 +2771,15 @@ export default function AdminMetafieldSetup() {
                                   <TableHead className="w-12">#</TableHead>
                                   <TableHead>Region</TableHead>
                                   <TableHead>Preview</TableHead>
-                                  <TableHead>Starting Price</TableHead>
-                                  <TableHead>Network</TableHead>
+                                  <TableHead className="text-center">Current Price</TableHead>
+                                  <TableHead className="text-center">New Price</TableHead>
+                                  <TableHead className="text-center">Current Network</TableHead>
+                                  <TableHead className="text-center">New Network</TableHead>
                                   <TableHead>Plans</TableHead>
                                   <TableHead>Tag Used</TableHead>
                                   <TableHead>Collection Handle</TableHead>
                                   <TableHead className="text-center">Status</TableHead>
+                                  <TableHead className="text-center">Update Status</TableHead>
                                   <TableHead className="text-center">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
@@ -2468,6 +2789,56 @@ export default function AdminMetafieldSetup() {
                                   const handle = `esim-${slug}`;
                                   const hasCollection = !newCollectionsNeeded.includes(country);
                                   const meta = collectionMetadata[country];
+                                  
+                                  // Find existing collection data
+                                  const existingCollection = existingCollections.find((c: any) => {
+                                    const handleCountry = c.handle
+                                      ?.replace('esim-', '')
+                                      .split('-')
+                                      .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+                                      .join(' ');
+                                    return handleCountry === country;
+                                  });
+                                  
+                                  const currentPrice = existingCollection?.minPrice?.value ? parseFloat(existingCollection.minPrice.value) : null;
+                                  const newPrice = meta?.minPrice;
+                                  const currentNetwork = existingCollection?.bestNetwork?.value?.trim() || null;
+                                  const newNetwork = meta?.bestNetwork;
+                                  
+                                  // Calculate update status
+                                  const metafieldsMissing = hasCollection && !existingCollection?.minPrice && !existingCollection?.bestNetwork;
+                                  const priceChanged = currentPrice !== null && newPrice !== undefined && 
+                                                      Math.abs(currentPrice - newPrice) > 0.01;
+                                  const networkChanged = currentNetwork !== null && newNetwork !== undefined && 
+                                                        currentNetwork !== newNetwork;
+                                  
+                                  let updateStatusLabel = '-';
+                                  let updateStatusClass = 'text-muted-foreground';
+                                  let UpdateIcon = null;
+                                  
+                                  if (!hasCollection) {
+                                    updateStatusLabel = '-';
+                                  } else if (metafieldsMissing) {
+                                    updateStatusLabel = 'Missing Data';
+                                    updateStatusClass = 'text-red-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged && networkChanged) {
+                                    updateStatusLabel = 'Both Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (priceChanged) {
+                                    updateStatusLabel = 'Price Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else if (networkChanged) {
+                                    updateStatusLabel = 'Network Changed';
+                                    updateStatusClass = 'text-orange-600';
+                                    UpdateIcon = AlertTriangle;
+                                  } else {
+                                    updateStatusLabel = 'Up to Date';
+                                    updateStatusClass = 'text-green-600';
+                                    UpdateIcon = CheckCircle2;
+                                  }
                                   
                                   return (
                                     <TableRow key={index}>
@@ -2482,11 +2853,37 @@ export default function AdminMetafieldSetup() {
                                           </div>
                                         )}
                                       </TableCell>
-                                      <TableCell className="text-sm">
-                                        {meta ? `${meta.currency} $${meta.minPrice.toFixed(2)}` : '-'}
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || currentPrice === null ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          `$${currentPrice.toFixed(2)}`
+                                        )}
                                       </TableCell>
-                                      <TableCell>
-                                        {meta ? <span className="text-xs bg-muted px-2 py-1 rounded">{meta.bestNetwork}</span> : '-'}
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newPrice !== undefined ? (
+                                          <span className={priceChanged ? 'text-orange-600' : ''}>
+                                            ${newPrice.toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm">
+                                        {!hasCollection || !currentNetwork ? (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        ) : (
+                                          <span className="text-xs bg-muted px-2 py-1 rounded">{currentNetwork}</span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-center text-sm font-semibold">
+                                        {newNetwork ? (
+                                          <span className={`text-xs px-2 py-1 rounded ${networkChanged ? 'bg-orange-100 text-orange-600' : 'bg-muted'}`}>
+                                            {newNetwork}
+                                          </span>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
+                                        )}
                                       </TableCell>
                                       <TableCell className="text-sm">
                                         {meta ? `${meta.productCount}` : '-'}
@@ -2511,9 +2908,13 @@ export default function AdminMetafieldSetup() {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-center">
-                                        {hasCollection ? (
-                                          <span className="text-xs text-muted-foreground">-</span>
-                                        ) : (
+                                        <div className={`inline-flex items-center gap-1 text-xs ${updateStatusClass}`}>
+                                          {UpdateIcon && <UpdateIcon className="w-3.5 h-3.5" />}
+                                          <span>{updateStatusLabel}</span>
+                                        </div>
+                                      </TableCell>
+                                      <TableCell className="text-center">
+                                        {!hasCollection ? (
                                           <Button 
                                             size="sm" 
                                             variant="outline"
@@ -2525,6 +2926,21 @@ export default function AdminMetafieldSetup() {
                                             )}
                                             Create
                                           </Button>
+                                        ) : collectionsNeedingUpdate.includes(country) ? (
+                                          <Button 
+                                            size="sm" 
+                                            variant="outline"
+                                            onClick={() => updateSingleCollection(country)}
+                                            disabled={updatingCollectionHandle === country}
+                                          >
+                                            {updatingCollectionHandle === country && (
+                                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                            )}
+                                            <RefreshCw className="w-3 h-3 mr-1" />
+                                            Update
+                                          </Button>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground">-</span>
                                         )}
                                       </TableCell>
                                     </TableRow>
@@ -2564,6 +2980,20 @@ export default function AdminMetafieldSetup() {
                 >
                   {isCreatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                   Confirm & Create {newCollectionsNeeded.length} New Collections
+                </Button>
+              )}
+              
+              {/* Update Collections Button - Show if collections need metadata updates */}
+              {collectionsNeedingUpdate.length > 0 && (
+                <Button 
+                  onClick={() => updateCollectionMetafields(collectionsNeedingUpdate)}
+                  disabled={isUpdatingCollections}
+                  variant="secondary"
+                  className="w-full"
+                >
+                  {isUpdatingCollections && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Update {collectionsNeedingUpdate.length} Collection Metafields
                 </Button>
               )}
               
@@ -2742,12 +3172,37 @@ export default function AdminMetafieldSetup() {
         </div>
       </Card>
       
+      <Card className="p-6 mb-6 border-amber-200 bg-amber-50/50">
+        <CardHeader className="p-0 mb-4">
+          <CardTitle>⚙️ Sync Settings</CardTitle>
+          <CardDescription>Configure how orphaned products are handled during sync</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="auto-draft"
+              checked={autoDraftOrphaned}
+              onCheckedChange={(checked) => setAutoDraftOrphaned(checked === true)}
+            />
+            <Label
+              htmlFor="auto-draft"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+            >
+              Automatically set discontinued products to draft
+            </Label>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2 ml-6">
+            When enabled, products that exist in Shopify but not in Roam will be set to draft status during sync.
+          </p>
+        </CardContent>
+      </Card>
+      
       <Card className="p-6 border-green-200 bg-green-50/50">
         <div className="space-y-4">
           <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Optimized for 1000+ Products)</h2>
           <p className="text-sm text-muted-foreground">
             Complete synchronization with smart change detection: Only updates what changed, skips unchanged products, 
-            and processes in parallel batches. Uses retail pricing from Roam.
+            and processes in parallel batches. Uses retail pricing from Roam. Auto-batches in groups of 50 to prevent timeouts.
           </p>
           
           {syncAnalysis.toCreate > 0 || syncAnalysis.toUpdate > 0 || syncAnalysis.unchanged > 0 ? (
@@ -2792,56 +3247,19 @@ export default function AdminMetafieldSetup() {
             </Button>
             
             <Button 
-              onClick={syncNextBatch} 
-              disabled={isSyncing || isPublishing}
-              variant="outline"
-              className="border-blue-500 text-blue-600 hover:bg-blue-50"
-            >
-              {isSyncing && currentBatchOffset > 0 && !isTestMode ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Batch {Math.floor(currentBatchOffset / 50) + 1}: Phase {syncProgress.phase}/6...
-                </>
-              ) : (
-                <>
-                  📦 Sync Next Batch (50)
-                  {totalProductCount > 0 && (
-                    <span className="ml-2 text-xs bg-blue-500/10 px-2 py-0.5 rounded">
-                      {currentBatchOffset}/{totalProductCount}
-                    </span>
-                  )}
-                </>
-              )}
-            </Button>
-            
-            {currentBatchOffset > 0 && (
-              <Button 
-                onClick={() => {
-                  setCurrentBatchOffset(0);
-                  toast.info('Batch counter reset to start');
-                }} 
-                disabled={isSyncing || isPublishing}
-                variant="ghost"
-                size="sm"
-              >
-                Reset Batch
-              </Button>
-            )}
-            
-            <Button 
-              onClick={() => fullSync(false)} 
+              onClick={() => fullSync(false, undefined, undefined, true)} 
               disabled={isSyncing || isPublishing}
               variant="default"
               className="bg-primary"
             >
-              {isSyncing && !isTestMode && currentBatchOffset === 0 ? (
+              {isSyncing && !isTestMode ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Phase {syncProgress.phase}/6: {syncProgress.phaseName}...
                 </>
               ) : (
                 <>
-                  🔄 Full Sync (Data Only)
+                  🔄 Full Sync
                 </>
               )}
             </Button>

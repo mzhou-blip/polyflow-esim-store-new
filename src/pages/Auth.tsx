@@ -151,7 +151,7 @@ const Auth = () => {
     }
 
     setLoading(true);
-    const { error } = await signUp(signUpData.email, signUpData.password, signUpData.fullName);
+    const { error, userId } = await signUp(signUpData.email, signUpData.password, signUpData.fullName);
     setLoading(false);
 
     if (error) {
@@ -164,12 +164,19 @@ const Auth = () => {
           description: error.message
         });
       }
-    } else {
-      toast.success('Check your email!', {
-        description: 'We sent you a confirmation link. Please verify your email before signing in.'
+    } else if (userId) {
+      toast.success('Account created!', {
+        description: 'Please check your email for the verification code.'
       });
-      const signInTab = document.querySelector('[value="signin"]') as HTMLElement;
-      signInTab?.click();
+      
+      // Navigate to verification page with user data
+      navigate('/verify-email', {
+        state: {
+          userId: userId,
+          email: signUpData.email,
+          fullName: signUpData.fullName
+        }
+      });
     }
   };
 

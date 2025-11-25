@@ -7,9 +7,11 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: any }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: any; userId?: string }>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
+  verifyOTP: (userId: string, otpCode: string) => Promise<{ data: any; error: any }>;
+  resendOTP: (userId: string, email: string, fullName: string) => Promise<{ error: any }>;
   resendVerificationEmail: (email: string) => Promise<{ error: any }>;
 }
 
@@ -101,20 +103,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const redirectUrl = `${window.location.origin}/`;
-    
-    const { error } = await supabase.auth.signUp({
+    // Sign up WITHOUT auto email confirmation
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: redirectUrl,
         data: {
           full_name: fullName
-        }
+        },
+        emailRedirectTo: undefined, // Don't send Supabase confirmation email
       }
     });
     
-    return { error };
+    if (!error && data.user) {
+      // Send OTP email via our custom function
+      try {
+        const { error: otpError } = await supabase.functions.invoke('send-otp-email', {
+          body: { 
+            email, 
+            fullName,
+            userId: data.user.id 
+          }
+        });
+        
+        if (otpError) {
+          console.error('Error sending OTP email:', otpError);
+          // Don't fail signup if email fails
+        }
+      } catch (emailError) {
+        console.error('Error sending OTP email:', emailError);
+      }
+    }
+    
+    return { error, userId: data?.user?.id };
   };
 
   const signIn = async (email: string, password: string) => {
@@ -132,6 +153,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setSession(null);
   };
 
+  const verifyOTP = async (userId: string, otpCode: string) => {
+    const { data, error } = await supabase.functions.invoke('verify-otp', {
+      body: { userId, otpCode }
+    });
+    
+    return { data, error };
+  };
+
+  const resendOTP = async (userId: string, email: string, fullName: string) => {
+    const { error } = await supabase.functions.invoke('send-otp-email', {
+      body: { email, fullName, userId }
+    });
+    
+    return { error };
+  };
+
   const resendVerificationEmail = async (email: string) => {
     const redirectUrl = `${window.location.origin}/`;
     
@@ -147,7 +184,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut, resendVerificationEmail }}>
+    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut, verifyOTP, resendOTP, resendVerificationEmail }}>
       {children}
     </AuthContext.Provider>
   );
