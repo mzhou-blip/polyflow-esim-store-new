@@ -16,9 +16,9 @@ serve(async (req) => {
   }
 
   try {
-    const { limit = 250 } = await req.json();
+    const { limit = 50, cursor = null } = await req.json();
 
-    console.log('Fetching ALL products from Shopify with cursor pagination...');
+    console.log(`Fetching products from Shopify (limit: ${limit}, cursor: ${cursor ? 'yes' : 'none'})...`);
 
     const query = `
       query GetProducts($first: Int!, $after: String) {
@@ -84,66 +84,48 @@ serve(async (req) => {
       );
     }
 
-    const allProducts: any[] = [];
-    let hasNextPage = true;
-    let cursor: string | null = null;
-    let pageCount = 0;
-
-    // Fetch all pages with cursor-based pagination
-    while (hasNextPage) {
-      pageCount++;
-      const variables: any = { first: limit };
-      if (cursor) {
-        variables.after = cursor;
-      }
-
-      console.log(`Fetching page ${pageCount}...`);
-
-      const response = await fetch(
-        `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
-          },
-          body: JSON.stringify({ query, variables })
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Shopify API error:', response.status, errorText);
-        throw new Error(`HTTP ${response.status}: ${errorText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.errors) {
-        console.error('GraphQL errors:', data.errors);
-        throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
-      }
-
-      const products = data.data.products.edges;
-      allProducts.push(...products);
-
-      hasNextPage = data.data.products.pageInfo.hasNextPage;
-      cursor = data.data.products.pageInfo.endCursor;
-
-      console.log(`Page ${pageCount}: Fetched ${products.length} products (Total: ${allProducts.length})`);
-
-      // Small delay to respect rate limits
-      if (hasNextPage) {
-        await new Promise(resolve => setTimeout(resolve, 200));
-      }
+    const variables: any = { first: limit };
+    if (cursor) {
+      variables.after = cursor;
     }
 
-    console.log(`✅ Successfully fetched ALL ${allProducts.length} products in ${pageCount} pages`);
+    const response = await fetch(
+      `https://${SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN!
+        },
+        body: JSON.stringify({ query, variables })
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('Shopify API error:', response.status, errorText);
+      throw new Error(`HTTP ${response.status}: ${errorText}`);
+    }
+
+    const data = await response.json();
+
+    if (data.errors) {
+      console.error('GraphQL errors:', data.errors);
+      throw new Error(`GraphQL errors: ${JSON.stringify(data.errors)}`);
+    }
+
+    const products = data.data.products.edges;
+    const pageInfo = data.data.products.pageInfo;
+
+    console.log(`✅ Fetched ${products.length} products (hasNextPage: ${pageInfo.hasNextPage})`);
 
     return new Response(JSON.stringify({ 
-      products: allProducts,
-      total: allProducts.length,
-      pages: pageCount
+      products,
+      pageInfo: {
+        hasNextPage: pageInfo.hasNextPage,
+        endCursor: pageInfo.endCursor
+      },
+      total: products.length
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
