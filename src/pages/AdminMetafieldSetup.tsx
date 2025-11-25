@@ -206,7 +206,7 @@ export default function AdminMetafieldSetup() {
   const [showImagePreview, setShowImagePreview] = useState(false);
   
   // Orphaned products handling state
-  const [autoDraftOrphaned, setAutoDraftOrphaned] = useState(true);
+  
 
   // New 2-Step Sync States
   const [syncStep, setSyncStep] = useState<'idle' | 'loading' | 'analyzing' | 'ready' | 'syncing' | 'complete'>('idle');
@@ -3202,31 +3202,6 @@ export default function AdminMetafieldSetup() {
             )}
           </div>
         </div>
-      </Card>
-      
-      <Card className="p-6 mb-6 border-amber-200 bg-amber-50/50">
-        <CardHeader className="p-0 mb-4">
-          <CardTitle>⚙️ Sync Settings</CardTitle>
-          <CardDescription>Configure how orphaned products are handled during sync</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="auto-draft"
-              checked={autoDraftOrphaned}
-              onCheckedChange={(checked) => setAutoDraftOrphaned(checked === true)}
-            />
-            <Label
-              htmlFor="auto-draft"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-            >
-              Automatically set discontinued products to draft
-            </Label>
-          </div>
-          <p className="text-xs text-muted-foreground mt-2 ml-6">
-            When enabled, products that exist in Shopify but not in Roam will be set to draft status during sync.
-          </p>
-        </CardContent>
       </Card>
       
       {/* NEW: Analysis Results Card */}
