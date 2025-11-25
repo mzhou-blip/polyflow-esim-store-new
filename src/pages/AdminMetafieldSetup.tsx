@@ -109,6 +109,8 @@ interface ProductAnalysis {
   needsImageUpload?: boolean;
   needsVariantFix?: boolean;
   variantId?: string;
+  status?: 'pending' | 'syncing' | 'completed' | 'failed';
+  errorMessage?: string;
 }
 
 export default function AdminMetafieldSetup() {
@@ -1373,8 +1375,188 @@ export default function AdminMetafieldSetup() {
       return;
     }
     
-    // ... keep existing code (will add full implementation)
-    toast.info('Starting sync...', { description: `Syncing ${selectedProducts.size} products` });
+    setSyncStep('syncing');
+    setIsSyncing(true);
+    const syncStartTime = Date.now();
+    
+    try {
+      // Filter to selected products only
+      const selectedProductsList = analysisResults.products.filter(p => 
+        selectedProducts.has(p.id)
+      );
+      
+      console.log(`🚀 Starting sync for ${selectedProductsList.length} selected products...`);
+      
+      // Initialize all selected products with 'pending' status
+      selectedProductsList.forEach(p => {
+        p.status = 'pending';
+        p.errorMessage = undefined;
+      });
+      setAnalysisResults({...analysisResults, products: [...analysisResults.products]});
+      
+      // Separate by action type
+      const toCreate = selectedProductsList
+        .filter(p => p.action === 'create' && p.roamProduct)
+        .map(p => p.roamProduct!);
+        
+      const toUpdate: ProductUpdate[] = selectedProductsList
+        .filter(p => p.action === 'update')
+        .map(p => ({
+          id: p.shopifyProduct?.id || p.id,
+          title: p.title,
+          sku: p.sku,
+          status: 'pending' as 'pending' | 'processing' | 'success' | 'error' | 'created' | 'updated' | 'unchanged' | 'fixed',
+          matchedJson: p.roamProduct,
+          hasChanges: true,
+          needsImageUpload: p.needsImageUpload,
+          needsVariantFix: p.needsVariantFix,
+          variantId: p.variantId || p.shopifyProduct?.variantId
+        }));
+      
+      const toFixVariants = selectedProductsList.filter(p => p.needsVariantFix);
+      const toUploadImages = selectedProductsList.filter(p => p.needsImageUpload);
+      
+      console.log(`📊 Sync breakdown: Create=${toCreate.length}, Update=${toUpdate.length}, Variants=${toFixVariants.length}, Images=${toUploadImages.length}`);
+      
+      const BATCH_SIZE = 50;
+      let allResults: ProductUpdate[] = [];
+      
+      // Phase 1: Batch create products
+      if (toCreate.length > 0) {
+        console.log(`🚀 Phase 1: Creating ${toCreate.length} products in batches of ${BATCH_SIZE}...`);
+        toast.info(`Creating ${toCreate.length} new products...`);
+        setSyncProgress({ phase: 1, phaseName: 'Creating Products', current: 0, total: toCreate.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+        
+        for (let i = 0; i < toCreate.length; i += BATCH_SIZE) {
+          await checkPause();
+          
+          const batch = toCreate.slice(i, i + BATCH_SIZE);
+          
+          // Update status to 'syncing' for current batch
+          batch.forEach(roamProduct => {
+            const product = selectedProductsList.find(p => p.sku === roamProduct.code);
+            if (product) product.status = 'syncing';
+          });
+          setAnalysisResults({...analysisResults, products: [...analysisResults.products]});
+          
+          const results = await batchCreateProducts(batch);
+          
+          // Update status based on results
+          results.forEach(result => {
+            const product = selectedProductsList.find(p => p.sku === result.sku);
+            if (product) {
+              if (result.status === 'created') {
+                product.status = 'completed';
+              } else if (result.status === 'error') {
+                product.status = 'failed';
+                product.errorMessage = result.error;
+              }
+            }
+          });
+          setAnalysisResults({...analysisResults, products: [...analysisResults.products]});
+          
+          allResults.push(...results);
+        }
+      }
+      
+      // Phase 2: Batch update metafields
+      if (toUpdate.length > 0) {
+        console.log(`🚀 Phase 2: Updating ${toUpdate.length} products in batches of ${BATCH_SIZE}...`);
+        toast.info(`Updating ${toUpdate.length} products...`);
+        setSyncProgress({ phase: 2, phaseName: 'Updating Products', current: 0, total: toUpdate.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+        
+        for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
+          await checkPause();
+          
+          const batch = toUpdate.slice(i, i + BATCH_SIZE);
+          
+          // Update status to 'syncing' for current batch
+          batch.forEach(productUpdate => {
+            const product = selectedProductsList.find(p => p.sku === productUpdate.sku);
+            if (product) product.status = 'syncing';
+          });
+          setAnalysisResults({...analysisResults, products: [...analysisResults.products]});
+          
+          await batchUpdateMetafields(batch);
+          
+          // Update status based on results
+          batch.forEach(productUpdate => {
+            const product = selectedProductsList.find(p => p.sku === productUpdate.sku);
+            if (product) {
+              if (productUpdate.status === 'updated' || productUpdate.status === 'success') {
+                product.status = 'completed';
+              } else if (productUpdate.status === 'error') {
+                product.status = 'failed';
+                product.errorMessage = productUpdate.error || 'Update failed';
+              }
+            }
+          });
+          setAnalysisResults({...analysisResults, products: [...analysisResults.products]});
+          
+          allResults.push(...batch);
+        }
+      }
+      
+      // Phase 3: Fix variants
+      if (toFixVariants.length > 0) {
+        console.log(`🔧 Phase 3: Fixing ${toFixVariants.length} variants...`);
+        toast.info(`Fixing ${toFixVariants.length} variant settings...`);
+        setSyncProgress({ phase: 3, phaseName: 'Fixing Variants', current: 0, total: toFixVariants.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+        
+        const variantsToFix = toFixVariants.map(p => ({
+          variantId: p.variantId || p.shopifyProduct?.variantId,
+          productId: `gid://shopify/Product/${p.shopifyProduct?.id || p.id}`,
+          sku: p.sku
+        }));
+        
+        try {
+          const { data, error } = await supabase.functions.invoke('shopify-fix-variant-settings', {
+            body: { variants: variantsToFix }
+          });
+          
+          if (error) throw error;
+          
+          console.log(`✅ Fixed ${data.summary.fixed}/${data.summary.total} variants`);
+        } catch (error) {
+          console.error('Failed to fix variants:', error);
+        }
+      }
+      
+      // Phase 4: Upload images
+      if (toUploadImages.length > 0) {
+        console.log(`📸 Phase 4: Uploading images for ${toUploadImages.length} products...`);
+        toast.info(`Uploading images for ${toUploadImages.length} products...`);
+        setSyncProgress({ phase: 4, phaseName: 'Uploading Images', current: 0, total: toUploadImages.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+        
+        const productsForImageUpload = toUploadImages.map(p => ({
+          id: p.shopifyProduct?.id || p.id,
+          title: p.title,
+          sku: p.sku,
+          status: 'pending' as const,
+          matchedJson: p.roamProduct
+        }));
+        
+        await batchUploadImages(productsForImageUpload);
+      }
+      
+      // Complete
+      setSyncStep('complete');
+      const syncTime = ((Date.now() - syncStartTime) / 1000).toFixed(1);
+      const completedCount = selectedProductsList.filter(p => p.status === 'completed').length;
+      const failedCount = selectedProductsList.filter(p => p.status === 'failed').length;
+      
+      toast.success(`Sync Complete in ${syncTime}s! 🎉`, {
+        description: `✅ Completed: ${completedCount} | ❌ Failed: ${failedCount}`
+      });
+      
+    } catch (error) {
+      console.error('❌ Sync failed:', error);
+      toast.error('Sync failed', { description: error instanceof Error ? error.message : 'Unknown error' });
+      setSyncStep('idle');
+    } finally {
+      setIsSyncing(false);
+      setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+    }
   };
 
   // ============ END NEW 2-STEP SYNC ============
@@ -3721,12 +3903,13 @@ export default function AdminMetafieldSetup() {
                           <TableHead>SKU</TableHead>
                           <TableHead>Action</TableHead>
                           <TableHead>Changes</TableHead>
+                          <TableHead>Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {paginatedProducts.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                               No products match your filters
                             </TableCell>
                           </TableRow>
@@ -3772,6 +3955,30 @@ export default function AdminMetafieldSetup() {
                                     <Badge variant="outline" className="text-xs">⚙️ Variant fix</Badge>
                                   )}
                                 </div>
+                              </TableCell>
+                              <TableCell>
+                                {!product.status && <span className="text-muted-foreground text-xs">—</span>}
+                                {product.status === 'pending' && (
+                                  <Badge variant="outline" className="text-xs">⏳ Pending</Badge>
+                                )}
+                                {product.status === 'syncing' && (
+                                  <div className="flex items-center gap-1">
+                                    <Loader2 className="w-3 h-3 animate-spin text-blue-500" />
+                                    <span className="text-xs text-blue-500">Syncing</span>
+                                  </div>
+                                )}
+                                {product.status === 'completed' && (
+                                  <div className="flex items-center gap-1">
+                                    <CheckCircle2 className="w-3 h-3 text-green-500" />
+                                    <span className="text-xs text-green-500">Done</span>
+                                  </div>
+                                )}
+                                {product.status === 'failed' && (
+                                  <div className="flex items-center gap-1">
+                                    <XCircle className="w-3 h-3 text-red-500" />
+                                    <span className="text-xs text-red-500" title={product.errorMessage}>Failed</span>
+                                  </div>
+                                )}
                               </TableCell>
                             </TableRow>
                           ))
@@ -3941,24 +4148,6 @@ export default function AdminMetafieldSetup() {
               ) : (
                 <>
                   🧪 Test Sync (10 products only)
-                </>
-              )}
-            </Button>
-            
-            <Button 
-              onClick={() => fullSync(false, undefined, undefined, true)} 
-              disabled={isSyncing || isPublishing}
-              variant="default"
-              className="bg-primary"
-            >
-              {isSyncing && !isTestMode ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Phase {syncProgress.phase}/6: {syncProgress.phaseName}...
-                </>
-              ) : (
-                <>
-                  🔄 Full Sync
                 </>
               )}
             </Button>
