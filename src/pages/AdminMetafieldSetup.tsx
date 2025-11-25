@@ -7,6 +7,8 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Input } from '@/components/ui/input';
 import { CheckCircle2, XCircle, Loader2, RefreshCw, FileJson, AlertTriangle, Eye, Wrench, Plus, Globe, Globe2, Image } from 'lucide-react';
 import { toast } from 'sonner';
 import { storefrontApiRequest, PRODUCTS_QUERY, PRODUCTS_QUERY_PAGINATED, ShopifyProduct } from '@/lib/shopify';
@@ -3648,9 +3650,173 @@ export default function AdminMetafieldSetup() {
               </Button>
             </div>
             
-            <p className="text-xs text-muted-foreground">
-              {selectedProducts.size} of {analysisResults.total} products selected for sync
-            </p>
+            {/* Filter & Search Controls */}
+            <div className="space-y-4 mb-6">
+              <Tabs value={filter} onValueChange={(v) => { setFilter(v as typeof filter); setCurrentPage(1); }}>
+                <TabsList>
+                  <TabsTrigger value="all">All ({analysisResults.total})</TabsTrigger>
+                  <TabsTrigger value="create">New ({analysisResults.toCreate})</TabsTrigger>
+                  <TabsTrigger value="update">Update ({analysisResults.toUpdate})</TabsTrigger>
+                  <TabsTrigger value="unchanged">Unchanged ({analysisResults.unchanged})</TabsTrigger>
+                  <TabsTrigger value="price">Price Changes</TabsTrigger>
+                  <TabsTrigger value="metafield">Metafield Changes</TabsTrigger>
+                  <TabsTrigger value="images">Need Images</TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              <Input 
+                placeholder="Search by title or SKU..."
+                value={searchQuery}
+                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                className="max-w-md"
+              />
+            </div>
+
+            {/* Filtered & Paginated Products Table */}
+            {(() => {
+              // Filter products based on current filter and search
+              const filteredProducts = analysisResults.products.filter(p => {
+                // Apply filter
+                if (filter === 'create' && p.action !== 'create') return false;
+                if (filter === 'update' && p.action !== 'update') return false;
+                if (filter === 'unchanged' && p.action !== 'unchanged') return false;
+                if (filter === 'price' && !p.changes?.price) return false;
+                if (filter === 'metafield' && !p.changes?.metafields?.length) return false;
+                if (filter === 'images' && !p.needsImageUpload) return false;
+                
+                // Apply search
+                if (searchQuery) {
+                  const q = searchQuery.toLowerCase();
+                  if (!p.title.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) {
+                    return false;
+                  }
+                }
+                return true;
+              });
+
+              // Paginate
+              const totalPages = Math.ceil(filteredProducts.length / pageSize);
+              const paginatedProducts = filteredProducts.slice(
+                (currentPage - 1) * pageSize, 
+                currentPage * pageSize
+              );
+
+              return (
+                <>
+                  <div className="border rounded-lg overflow-hidden mb-4">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-12">
+                            <Checkbox 
+                              checked={paginatedProducts.length > 0 && paginatedProducts.every(p => selectedProducts.has(p.id))}
+                              onCheckedChange={(checked) => {
+                                const newSet = new Set(selectedProducts);
+                                paginatedProducts.forEach(p => checked ? newSet.add(p.id) : newSet.delete(p.id));
+                                setSelectedProducts(newSet);
+                              }}
+                            />
+                          </TableHead>
+                          <TableHead>Product</TableHead>
+                          <TableHead>SKU</TableHead>
+                          <TableHead>Action</TableHead>
+                          <TableHead>Changes</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {paginatedProducts.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                              No products match your filters
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          paginatedProducts.map(product => (
+                            <TableRow key={product.id}>
+                              <TableCell>
+                                <Checkbox 
+                                  checked={selectedProducts.has(product.id)}
+                                  onCheckedChange={(checked) => {
+                                    const newSet = new Set(selectedProducts);
+                                    checked ? newSet.add(product.id) : newSet.delete(product.id);
+                                    setSelectedProducts(newSet);
+                                  }}
+                                />
+                              </TableCell>
+                              <TableCell className="font-medium">{product.title}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground">{product.sku}</TableCell>
+                              <TableCell>
+                                <Badge variant={
+                                  product.action === 'create' ? 'default' : 
+                                  product.action === 'update' ? 'secondary' : 'outline'
+                                }>
+                                  {product.action}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap gap-1">
+                                  {product.changes?.price && (
+                                    <Badge variant="outline" className="text-xs">
+                                      💰 ${product.changes.price.current} → ${product.changes.price.new}
+                                    </Badge>
+                                  )}
+                                  {product.changes?.metafields && product.changes.metafields.length > 0 && (
+                                    <Badge variant="outline" className="text-xs">
+                                      📝 {product.changes.metafields.length} metafields
+                                    </Badge>
+                                  )}
+                                  {product.needsImageUpload && (
+                                    <Badge variant="outline" className="text-xs">🖼️ Image needed</Badge>
+                                  )}
+                                  {product.needsVariantFix && (
+                                    <Badge variant="outline" className="text-xs">⚙️ Variant fix</Badge>
+                                  )}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  {/* Pagination Controls */}
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-muted-foreground">
+                      {filteredProducts.length === 0 ? (
+                        'No products'
+                      ) : (
+                        <>
+                          Showing {((currentPage - 1) * pageSize) + 1}-{Math.min(currentPage * pageSize, filteredProducts.length)} of {filteredProducts.length}
+                          {' '}({selectedProducts.size} selected)
+                        </>
+                      )}
+                    </div>
+                    {totalPages > 1 && (
+                      <div className="flex gap-2">
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          disabled={currentPage === 1}
+                          onClick={() => setCurrentPage(p => p - 1)}
+                        >
+                          Previous
+                        </Button>
+                        <span className="px-3 py-1 text-sm">Page {currentPage} of {totalPages}</span>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          disabled={currentPage >= totalPages}
+                          onClick={() => setCurrentPage(p => p + 1)}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
       )}
