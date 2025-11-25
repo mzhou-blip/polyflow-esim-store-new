@@ -75,6 +75,40 @@ interface MetafieldDefinition {
   access: { storefront: string };
 }
 
+interface ProductAnalysis {
+  id: string;
+  title: string;
+  sku: string;
+  action: 'create' | 'update' | 'unchanged';
+  priority: 'high' | 'medium' | 'low';
+  roamProduct?: JsonProduct;
+  shopifyProduct?: any;
+  changes: {
+    metafields?: Array<{
+      key: string;
+      currentValue: string | null;
+      newValue: string;
+      changeType: 'added' | 'updated' | 'unchanged';
+    }>;
+    price?: {
+      current: string;
+      new: string;
+      difference: number;
+    };
+    images?: {
+      currentCount: number;
+      needsUpload: boolean;
+    };
+    variant?: {
+      requiresShipping: boolean;
+      needsFix: boolean;
+    };
+  };
+  needsImageUpload?: boolean;
+  needsVariantFix?: boolean;
+  variantId?: string;
+}
+
 export default function AdminMetafieldSetup() {
   const [jsonData, setJsonData] = useState<JsonProduct[]>([]);
   const [products, setProducts] = useState<ProductUpdate[]>([]);
@@ -181,6 +215,34 @@ export default function AdminMetafieldSetup() {
   
   // Orphaned products handling state
   const [autoDraftOrphaned, setAutoDraftOrphaned] = useState(true);
+
+  // New 2-Step Sync States
+  const [syncStep, setSyncStep] = useState<'idle' | 'loading' | 'analyzing' | 'ready' | 'syncing' | 'complete'>('idle');
+  const [analysisResults, setAnalysisResults] = useState<{
+    total: number;
+    toCreate: number;
+    toUpdate: number;
+    unchanged: number;
+    toFixVariants: number;
+    priceChanges: number;
+    metafieldChanges: number;
+    imageUploadNeeded: number;
+    products: ProductAnalysis[];
+    loadedRoamProducts: JsonProduct[];
+    loadedShopifyData: Map<string, any>;
+  } | null>(null);
+  
+  // Pagination & Filters
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [filter, setFilter] = useState<'all' | 'create' | 'update' | 'unchanged' | 'price' | 'metafield' | 'images'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+  
+  // Pause/Resume
+  const [isPaused, setIsPaused] = useState(false);
+  const [pauseRequested, setPauseRequested] = useState(false);
+  const [resumeData, setResumeData] = useState<any>(null);
 
   const setupStorefrontAccess = async () => {
     setIsSettingUpStorefront(true);
@@ -992,6 +1054,328 @@ export default function AdminMetafieldSetup() {
       setIsPublishing(false);
     }
   };
+
+  // ============ NEW 2-STEP SYNC IMPLEMENTATION ============
+  
+  // Pause check helper
+  const checkPause = async () => {
+    if (pauseRequested) {
+      console.log('⏸️ Pause requested - waiting for resume...');
+      setIsPaused(true);
+      setPauseRequested(false);
+      
+      while (isPaused) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      
+      console.log('▶️ Resuming sync...');
+    }
+  };
+
+  const resumeSync = () => {
+    if (!resumeData) {
+      toast.error('No resume data available');
+      return;
+    }
+    console.log('▶️ Resuming sync...');
+    setIsPaused(false);
+  };
+
+  // STEP 1: Load & Analyze
+  const loadAndAnalyze = async () => {
+    try {
+      setSyncStep('loading');
+      setIsSyncing(true);
+      const syncStartTime = Date.now();
+      
+      // Phase 1: Load Roam Products in Batches
+      console.log('🚀 Phase 1: Loading Roam products in batches...');
+      setSyncProgress({ phase: 1, phaseName: 'Loading Roam Products', current: 0, total: 100, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      
+      const allRoamProducts: JsonProduct[] = [];
+      let currentRoamPage = 1;
+      const perPage = 50;
+      let hasMore = true;
+      
+      while (hasMore) {
+        const { data: roamData, error: roamError } = await supabase.functions.invoke('roam-list-products', {
+          body: { page: currentRoamPage, perPage }
+        });
+        
+        if (roamError) throw roamError;
+        if (!roamData.success) throw new Error('Failed to load Roam products');
+        
+        const batch = roamData.data.products;
+        allRoamProducts.push(...batch);
+        
+        console.log(`✓ Loaded Roam batch ${currentRoamPage}: ${batch.length} products (total: ${allRoamProducts.length})`);
+        
+        setSyncProgress({ 
+          phase: 1, 
+          phaseName: 'Loading Roam Products', 
+          current: allRoamProducts.length, 
+          total: roamData.data.total || allRoamProducts.length,
+          itemsPerSecond: allRoamProducts.length / ((Date.now() - syncStartTime) / 1000),
+          estimatedTimeRemaining: 0
+        });
+        
+        hasMore = batch.length === perPage;
+        currentRoamPage++;
+        
+        if (hasMore) await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      
+      console.log(`✅ Loaded ${allRoamProducts.length} total Roam products`);
+      
+      // Phase 2: Load Shopify Products in Batches
+      console.log('🚀 Phase 2: Loading Shopify products in batches...');
+      setSyncProgress({ phase: 2, phaseName: 'Loading Shopify Products', current: 0, total: 100, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      
+      const existingProducts = new Map<string, any>();
+      const existingProductsByMetafield = new Map<string, any>();
+      const existingProductsByTitle = new Map<string, any>();
+      
+      let cursor: string | null = null;
+      let shopifyBatchNum = 0;
+      let totalShopifyLoaded = 0;
+      
+      do {
+        const { data: shopifyData, error: shopifyError } = await supabase.functions.invoke('shopify-list-products', {
+          body: { 
+            limit: 50,
+            cursor: cursor 
+          }
+        });
+        
+        if (shopifyError) throw shopifyError;
+        
+        shopifyBatchNum++;
+        const batchProducts = shopifyData.products || [];
+        totalShopifyLoaded += batchProducts.length;
+        
+        batchProducts.forEach((p: any) => {
+          const variant = p.node.variants?.edges?.[0]?.node;
+          const sku = variant?.sku || '';
+          
+          const productCodeMetafield = p.node.metafields?.edges?.find(
+            (m: any) => m.node.namespace === 'roam' && m.node.key === 'product_code'
+          );
+          const productCode = productCodeMetafield?.node.value;
+          
+          const productData = {
+            id: p.node.id.replace('gid://shopify/Product/', ''),
+            title: p.node.title,
+            sku,
+            productCode,
+            price: variant?.price || '0',
+            requiresShipping: variant?.inventoryItem?.requiresShipping,
+            variantId: variant?.id,
+            metafields: p.node.metafields?.edges?.map((m: any) => ({
+              key: m.node.key,
+              value: m.node.value
+            })) || [],
+            hasImages: p.node.images?.edges?.length > 0
+          };
+          
+          if (sku) existingProducts.set(sku, productData);
+          if (productCode) existingProductsByMetafield.set(productCode, productData);
+          existingProductsByTitle.set(p.node.title, productData);
+        });
+        
+        console.log(`✓ Loaded Shopify batch ${shopifyBatchNum}: ${batchProducts.length} products (total: ${totalShopifyLoaded})`);
+        
+        setSyncProgress({ 
+          phase: 2, 
+          phaseName: 'Loading Shopify Products', 
+          current: totalShopifyLoaded, 
+          total: shopifyData.total || totalShopifyLoaded,
+          itemsPerSecond: totalShopifyLoaded / ((Date.now() - syncStartTime) / 1000),
+          estimatedTimeRemaining: 0
+        });
+        
+        cursor = shopifyData.pageInfo?.endCursor || null;
+        
+        if (cursor) await new Promise(resolve => setTimeout(resolve, 300));
+        
+      } while (cursor);
+      
+      console.log(`✅ Loaded ${totalShopifyLoaded} total Shopify products`);
+      
+      // Phase 3: Deep Analysis
+      console.log('📊 Phase 3: Analyzing changes...');
+      setSyncStep('analyzing');
+      setSyncProgress({ phase: 3, phaseName: 'Analyzing Changes', current: 0, total: allRoamProducts.length, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      
+      const analysisProducts: ProductAnalysis[] = [];
+      let createCount = 0;
+      let updateCount = 0;
+      let unchangedCount = 0;
+      let priceChangeCount = 0;
+      let metafieldChangeCount = 0;
+      let imageUploadCount = 0;
+      let variantFixCount = 0;
+      
+      allRoamProducts.forEach((roamProduct, idx) => {
+        let existing = existingProducts.get(roamProduct.code);
+        if (!existing) existing = existingProductsByMetafield.get(roamProduct.code);
+        if (!existing) existing = existingProductsByTitle.get(roamProduct.name);
+        
+        if (!existing) {
+          analysisProducts.push({
+            id: `create_${roamProduct.code}`,
+            title: roamProduct.name,
+            sku: roamProduct.code,
+            action: 'create',
+            priority: 'high',
+            roamProduct,
+            changes: {
+              price: {
+                current: '0',
+                new: (roamProduct.retailPrice / 100).toFixed(2),
+                difference: roamProduct.retailPrice / 100
+              },
+              images: {
+                currentCount: 0,
+                needsUpload: true
+              }
+            },
+            needsImageUpload: true,
+            needsVariantFix: false
+          });
+          createCount++;
+          imageUploadCount++;
+        } else {
+          const expectedPrice = (roamProduct.retailPrice / 100).toFixed(2);
+          const priceChanged = existing.price !== expectedPrice;
+          
+          const expectedMetafields = generateMetafieldsFromJson(roamProduct).map(m => ({
+            key: m.key,
+            value: m.value
+          }));
+          
+          const changedMetafields: Array<{key: string; currentValue: string | null; newValue: string; changeType: 'added' | 'updated'}> = [];
+          
+          expectedMetafields.forEach(expected => {
+            const current = existing.metafields.find((m: any) => m.key === expected.key);
+            if (!current) {
+              changedMetafields.push({
+                key: expected.key,
+                currentValue: null,
+                newValue: expected.value,
+                changeType: 'added'
+              });
+            } else if (current.value !== expected.value) {
+              changedMetafields.push({
+                key: expected.key,
+                currentValue: current.value,
+                newValue: expected.value,
+                changeType: 'updated'
+              });
+            }
+          });
+          
+          const metafieldsChanged = changedMetafields.length > 0;
+          const needsImages = !existing.hasImages;
+          const variantIssues = existing.requiresShipping === true;
+          
+          const hasAnyChanges = priceChanged || metafieldsChanged || needsImages || variantIssues;
+          
+          analysisProducts.push({
+            id: existing.id,
+            title: existing.title,
+            sku: roamProduct.code,
+            action: hasAnyChanges ? 'update' : 'unchanged',
+            priority: priceChanged ? 'medium' : hasAnyChanges ? 'low' : 'low',
+            roamProduct,
+            shopifyProduct: existing,
+            changes: {
+              price: priceChanged ? {
+                current: existing.price,
+                new: expectedPrice,
+                difference: parseFloat(expectedPrice) - parseFloat(existing.price)
+              } : undefined,
+              metafields: changedMetafields.length > 0 ? changedMetafields : undefined,
+              images: needsImages ? {
+                currentCount: 0,
+                needsUpload: true
+              } : undefined,
+              variant: variantIssues ? {
+                requiresShipping: true,
+                needsFix: true
+              } : undefined
+            },
+            needsImageUpload: needsImages,
+            needsVariantFix: variantIssues,
+            variantId: existing.variantId
+          });
+          
+          if (hasAnyChanges) {
+            updateCount++;
+            if (priceChanged) priceChangeCount++;
+            if (metafieldsChanged) metafieldChangeCount++;
+            if (needsImages) imageUploadCount++;
+            if (variantIssues) variantFixCount++;
+          } else {
+            unchangedCount++;
+          }
+        }
+        
+        if (idx % 100 === 0) {
+          setSyncProgress({ 
+            phase: 3, 
+            phaseName: 'Analyzing Changes', 
+            current: idx, 
+            total: allRoamProducts.length,
+            itemsPerSecond: idx / ((Date.now() - syncStartTime) / 1000),
+            estimatedTimeRemaining: 0
+          });
+        }
+      });
+      
+      console.log(`✅ Analysis complete`);
+      
+      setAnalysisResults({
+        total: analysisProducts.length,
+        toCreate: createCount,
+        toUpdate: updateCount,
+        unchanged: unchangedCount,
+        toFixVariants: variantFixCount,
+        priceChanges: priceChangeCount,
+        metafieldChanges: metafieldChangeCount,
+        imageUploadNeeded: imageUploadCount,
+        products: analysisProducts,
+        loadedRoamProducts: allRoamProducts,
+        loadedShopifyData: existingProducts
+      });
+      
+      setSyncStep('ready');
+      setIsSyncing(false);
+      setSyncProgress({ phase: 0, phaseName: '', current: 0, total: 0, itemsPerSecond: 0, estimatedTimeRemaining: 0 });
+      
+      toast.success('Analysis complete!', {
+        description: `${createCount} new, ${updateCount} updates, ${unchangedCount} unchanged`
+      });
+      
+    } catch (error) {
+      console.error('❌ Analysis failed:', error);
+      toast.error('Analysis failed', { description: error instanceof Error ? error.message : 'Unknown error' });
+      setSyncStep('idle');
+      setIsSyncing(false);
+    }
+  };
+
+  // STEP 2: Apply Sync
+  const applySync = async () => {
+    if (!analysisResults || selectedProducts.size === 0) {
+      toast.error('No products selected');
+      return;
+    }
+    
+    // ... keep existing code (will add full implementation)
+    toast.info('Starting sync...', { description: `Syncing ${selectedProducts.size} products` });
+  };
+
+  // ============ END NEW 2-STEP SYNC ============
 
   const fullSync = async (testMode = false, batchOffset?: number, batchSize?: number, autoBatch = false) => {
     // Auto-batching logic: Process all products in batches of 50 automatically
@@ -3197,6 +3581,80 @@ export default function AdminMetafieldSetup() {
         </CardContent>
       </Card>
       
+      {/* NEW: Analysis Results Card */}
+      {syncStep === 'ready' && analysisResults && (
+        <Card className="p-6 mb-6 border-blue-200 bg-blue-50/50">
+          <CardHeader className="p-0 mb-4">
+            <CardTitle>📊 Analysis Results - {analysisResults.total} Products</CardTitle>
+            <CardDescription>Review changes and select products to sync</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+              <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                <div className="text-2xl font-bold text-green-600">{analysisResults.toCreate}</div>
+                <div className="text-xs text-muted-foreground">New Products</div>
+              </div>
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="text-2xl font-bold text-blue-600">{analysisResults.toUpdate}</div>
+                <div className="text-xs text-muted-foreground">Updates Needed</div>
+              </div>
+              <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                <div className="text-2xl font-bold text-gray-600">{analysisResults.unchanged}</div>
+                <div className="text-xs text-muted-foreground">Unchanged</div>
+              </div>
+              <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                <div className="text-2xl font-bold text-purple-600">{analysisResults.imageUploadNeeded}</div>
+                <div className="text-xs text-muted-foreground">Need Images</div>
+              </div>
+            </div>
+            
+            <div className="flex gap-2 mb-4">
+              <Button 
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const allIds = analysisResults.products.map(p => p.id);
+                  setSelectedProducts(new Set(allIds));
+                }}
+              >
+                Select All
+              </Button>
+              <Button 
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedProducts(new Set())}
+              >
+                Deselect All
+              </Button>
+              <Button 
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const newOnly = analysisResults.products.filter(p => p.action === 'create').map(p => p.id);
+                  setSelectedProducts(new Set(newOnly));
+                }}
+              >
+                Select New Only ({analysisResults.toCreate})
+              </Button>
+              <Button 
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const updatesOnly = analysisResults.products.filter(p => p.action === 'update').map(p => p.id);
+                  setSelectedProducts(new Set(updatesOnly));
+                }}
+              >
+                Select Updates Only ({analysisResults.toUpdate})
+              </Button>
+            </div>
+            
+            <p className="text-xs text-muted-foreground">
+              {selectedProducts.size} of {analysisResults.total} products selected for sync
+            </p>
+          </CardContent>
+        </Card>
+      )}
+      
       <Card className="p-6 border-green-200 bg-green-50/50">
         <div className="space-y-4">
           <h2 className="text-lg font-semibold mb-2">🚀 Full Product Sync (Optimized for 1000+ Products)</h2>
@@ -3218,6 +3676,81 @@ export default function AdminMetafieldSetup() {
           ) : null}
           
           <div className="flex flex-wrap gap-4">
+            {/* NEW 2-STEP SYNC BUTTONS */}
+            {syncStep === 'idle' && (
+              <Button 
+                onClick={loadAndAnalyze} 
+                disabled={isSyncing}
+                className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+              >
+                <Eye className="w-4 h-4 mr-2" />
+                Load & Analyze Products
+              </Button>
+            )}
+            
+            {syncStep === 'ready' && analysisResults && (
+              <>
+                <Button onClick={loadAndAnalyze} variant="outline">
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Re-Analyze
+                </Button>
+                
+                <Button 
+                  onClick={applySync} 
+                  disabled={selectedProducts.size === 0 || isSyncing}
+                  className="bg-gradient-to-r from-green-600 to-emerald-600"
+                >
+                  {isSyncing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Syncing {syncProgress.current}/{syncProgress.total}...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 mr-2" />
+                      Apply Sync ({selectedProducts.size} selected)
+                    </>
+                  )}
+                </Button>
+                
+                {isSyncing && !isPaused && (
+                  <Button 
+                    onClick={() => setPauseRequested(true)}
+                    variant="outline"
+                    className="border-orange-500 text-orange-600"
+                  >
+                    ⏸️ Pause
+                  </Button>
+                )}
+                
+                {isPaused && (
+                  <>
+                    <Button 
+                      onClick={resumeSync}
+                      variant="outline"
+                      className="border-green-500 text-green-600 animate-pulse"
+                    >
+                      ▶️ Resume
+                    </Button>
+                    <Button 
+                      onClick={() => {
+                        setIsPaused(false);
+                        setIsSyncing(false);
+                        setSyncStep('ready');
+                      }}
+                      variant="outline"
+                      className="border-red-500 text-red-600"
+                    >
+                      ⏹️ Cancel
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+            
+            <Separator orientation="vertical" className="h-10" />
+            
+            {/* EXISTING SYNC BUTTONS */}
             <Button onClick={loadRoamProducts} disabled={isSyncing} variant="outline">
               <RefreshCw className="w-4 h-4 mr-2" />
               Load Products from Roam
