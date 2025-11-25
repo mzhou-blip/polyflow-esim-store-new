@@ -1441,12 +1441,18 @@ export default function AdminMetafieldSetup() {
           
           const results = await batchCreateProducts(batch);
           
-          // Update status based on results
+          // Update status AND store real Shopify product IDs
           results.forEach(result => {
             const product = selectedProductsList.find(p => p.sku === result.sku);
             if (product) {
               if (result.status === 'created') {
                 product.status = 'completed';
+                // CRITICAL: Store the real Shopify product ID for image uploads
+                product.shopifyProduct = {
+                  id: result.id, // Real Shopify product ID from creation
+                  title: result.title,
+                  sku: result.sku
+                };
               } else if (result.status === 'error') {
                 product.status = 'failed';
                 product.errorMessage = result.error;
